@@ -1,10 +1,10 @@
 {
-  "name": "Sketchup MCP Server",
-  "description": "Model Context Protocol server for Sketchup",
-  "creator": "MCP Team",
-  "copyright": "2024",
+  "name": "AA SketchUp MCP",
+  "description": "MCP server for SketchUp — AI agent control via Model Context Protocol",
+  "creator": "Alex Ashton",
+  "copyright": "2024-2026",
   "license": "MIT",
-  "product_id": "SU_MCP_SERVER",
-  "version": "1.6.0",
+  "product_id": "AA_SKETCHUP_MCP",
+  "version": "0.1.17",
   "build": "1"
 } 

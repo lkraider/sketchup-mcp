@@ -138,6 +138,10 @@ uv run sketchup-mcp
 - **Ruby errors** -- Check the Ruby Console in SketchUp (Window > Ruby Console) for stack traces
 - **Connection drops** -- The server auto-reconnects; if persistent, restart both the extension and MCP server
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for a detailed summary of the April 2026 architectural overhaul -- connection reliability fixes, tool consolidation, skills library, CI/CD, and more.
+
 ## License
 
 MIT

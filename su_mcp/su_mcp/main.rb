@@ -3,7 +3,7 @@ require 'json'
 require 'socket'
 require 'fileutils'
 
-puts "MCP Extension loading..."
+puts "AA SketchUp MCP Extension loading..."
 SKETCHUP_CONSOLE.show rescue nil
 
 module SU_MCP
@@ -13,7 +13,9 @@ module SU_MCP
       @server = nil
       @running = false
       @timer_id = nil
-      
+      @client = nil      # persistent client socket
+      @buffer = ""        # accumulate partial reads for NDJSON framing
+
       # Try multiple ways to show console
       begin
         SKETCHUP_CONSOLE.show
@@ -37,92 +39,20 @@ module SU_MCP
 
     def start
       return if @running
-      
+
       begin
         log "Starting server on localhost:#{@port}..."
-        
+
         @server = TCPServer.new('127.0.0.1', @port)
         log "Server created on port #{@port}"
-        
+
         @running = true
-        
-        @timer_id = UI.start_timer(0.1, true) {
-          begin
-            if @running
-              # Check for connection
-              ready = IO.select([@server], nil, nil, 0)
-              if ready
-                log "Connection waiting..."
-                client = @server.accept_nonblock
-                log "Client accepted"
-                
-                data = client.gets
-                log "Raw data: #{data.inspect}"
-                
-                if data
-                  begin
-                    # Parse the raw JSON first to check format
-                    raw_request = JSON.parse(data)
-                    log "Raw parsed request: #{raw_request.inspect}"
-                    
-                    # Extract the original request ID if it exists in the raw data
-                    original_id = nil
-                    if data =~ /"id":\s*(\d+)/
-                      original_id = $1.to_i
-                      log "Found original request ID: #{original_id}"
-                    end
-                    
-                    # Use the raw request directly without transforming it
-                    # Just ensure the ID is preserved if it exists
-                    request = raw_request
-                    if !request["id"] && original_id
-                      request["id"] = original_id
-                      log "Added missing ID: #{original_id}"
-                    end
-                    
-                    log "Processed request: #{request.inspect}"
-                    response = handle_jsonrpc_request(request)
-                    response_json = response.to_json + "\n"
-                    
-                    log "Sending response: #{response_json.strip}"
-                    client.write(response_json)
-                    client.flush
-                    log "Response sent"
-                  rescue JSON::ParserError => e
-                    log "JSON parse error: #{e.message}"
-                    error_response = {
-                      jsonrpc: "2.0",
-                      error: { code: -32700, message: "Parse error" },
-                      id: original_id
-                    }.to_json + "\n"
-                    client.write(error_response)
-                    client.flush
-                  rescue StandardError => e
-                    log "Request error: #{e.message}"
-                    error_response = {
-                      jsonrpc: "2.0",
-                      error: { code: -32603, message: e.message },
-                      id: request ? request["id"] : original_id
-                    }.to_json + "\n"
-                    client.write(error_response)
-                    client.flush
-                  end
-                end
-                
-                client.close
-                log "Client closed"
-              end
-            end
-          rescue IO::WaitReadable
-            # Normal for accept_nonblock
-          rescue StandardError => e
-            log "Timer error: #{e.message}"
-            log e.backtrace.join("\n")
-          end
-        }
-        
-        log "Server started and listening"
-        
+
+        @timer_id = UI.start_timer(0.05, true) { poll }
+
+        log "=== AA SketchUp MCP v0.1.17 ==="
+        log "Server started and listening on port #{@port}"
+
       rescue StandardError => e
         log "Error: #{e.message}"
         log e.backtrace.join("\n")
@@ -130,15 +60,104 @@ module SU_MCP
       end
     end
 
+    def poll
+      return unless @running
+
+      # Phase 1: Accept a new connection if we don't have one
+      if @client.nil?
+        begin
+          ready = IO.select([@server], nil, nil, 0)
+          if ready
+            @client = @server.accept_nonblock
+            @buffer = ""
+            log "Client connected"
+          end
+        rescue IO::WaitReadable
+          # No connection waiting — normal
+        rescue StandardError => e
+          log "Accept error: #{e.message}"
+        end
+        return
+      end
+
+      # Phase 2: Read from existing client (non-blocking)
+      begin
+        ready = IO.select([@client], nil, nil, 0)
+        return unless ready
+
+        chunk = @client.read_nonblock(65536)
+        @buffer << chunk
+
+        # Process all complete newline-delimited messages in the buffer
+        while (idx = @buffer.index("\n"))
+          line = @buffer.slice!(0, idx + 1).strip
+          next if line.empty?
+
+          begin
+            request = JSON.parse(line)
+            log "Request: #{request['method']} id=#{request['id']}"
+            response = handle_jsonrpc_request(request)
+            response_json = response.to_json + "\n"
+            @client.write(response_json)
+            @client.flush
+          rescue JSON::ParserError => e
+            log "JSON parse error: #{e.message}"
+            error_response = {
+              jsonrpc: "2.0",
+              error: { code: -32700, message: "Parse error: #{e.message}" },
+              id: nil
+            }.to_json + "\n"
+            @client.write(error_response)
+            @client.flush
+          rescue StandardError => e
+            log "Request error: #{e.message}"
+            error_response = {
+              jsonrpc: "2.0",
+              error: { code: -32603, message: e.message },
+              id: (request["id"] rescue nil)
+            }.to_json + "\n"
+            begin
+              @client.write(error_response)
+              @client.flush
+            rescue
+              # Client may be gone
+            end
+          end
+        end
+
+      rescue IO::WaitReadable
+        # No data available right now — normal
+      rescue EOFError, Errno::ECONNRESET, Errno::EPIPE, IOError => e
+        log "Client disconnected: #{e.message}"
+        safe_close(@client)
+        @client = nil
+        @buffer = ""
+      rescue StandardError => e
+        log "Read error: #{e.message}"
+        log e.backtrace.first(3).join("\n")
+        safe_close(@client)
+        @client = nil
+        @buffer = ""
+      end
+    end
+
+    def safe_close(sock)
+      sock.close rescue nil
+    end
+
     def stop
       log "Stopping server..."
       @running = false
-      
+
       if @timer_id
         UI.stop_timer(@timer_id)
         @timer_id = nil
       end
-      
+
+      safe_close(@client)
+      @client = nil
+      @buffer = ""
+
       @server.close if @server
       @server = nil
       log "Server stopped"
@@ -212,9 +231,9 @@ module SU_MCP
     end
 
     def handle_tool_call(request)
-      log "Handling tool call: #{request.inspect}"
+      log "Handling tool call: #{request['params']['name']}"
       tool_name = request["params"]["name"]
-      args = request["params"]["arguments"]
+      args = request["params"]["arguments"] || {}
 
       begin
         result = case tool_name
@@ -226,22 +245,16 @@ module SU_MCP
           transform_component(args)
         when "get_selection"
           get_selection
+        when "get_scene_info"
+          get_scene_info
+        when "get_screenshot"
+          get_screenshot(args)
         when "export", "export_scene"
           export_scene(args)
         when "set_material"
           set_material(args)
         when "boolean_operation"
           boolean_operation(args)
-        when "chamfer_edges"
-          chamfer_edges(args)
-        when "fillet_edges"
-          fillet_edges(args)
-        when "create_mortise_tenon"
-          create_mortise_tenon(args)
-        when "create_dovetail"
-          create_dovetail(args)
-        when "create_finger_joint"
-          create_finger_joint(args)
         when "eval_ruby"
           eval_ruby(args)
         else
@@ -292,11 +305,10 @@ module SU_MCP
     end
 
     def create_component(params)
-      log "Creating component with params: #{params.inspect}"
+      log "Creating component: type=#{params['type']}"
       model = Sketchup.active_model
-      log "Got active model: #{model.inspect}"
       entities = model.active_entities
-      log "Got active entities: #{entities.inspect}"
+      model.start_operation('MCP: Create Component', true)
       
       pos = params["position"] || [0,0,0]
       dims = params["dimensions"] || [1,1,1]
@@ -487,90 +499,74 @@ module SU_MCP
       else
         raise "Unknown component type: #{params["type"]}"
       end
+
+      model.commit_operation
+      result
+    rescue => e
+      model.abort_operation rescue nil
+      raise e
     end
 
     def delete_component(params)
       model = Sketchup.active_model
-      
-      # Handle ID format - strip quotes if present
+      model.start_operation('MCP: Delete Component', true)
+
       id_str = params["id"].to_s.gsub('"', '')
-      log "Looking for entity with ID: #{id_str}"
-      
       entity = model.find_entity_by_id(id_str.to_i)
-      
+
       if entity
-        log "Found entity: #{entity.inspect}"
         entity.erase!
+        model.commit_operation
         { success: true }
       else
-        raise "Entity not found"
+        model.abort_operation
+        raise "Entity not found: #{id_str}"
       end
+    rescue => e
+      model.abort_operation rescue nil
+      raise e
     end
 
     def transform_component(params)
       model = Sketchup.active_model
-      
-      # Handle ID format - strip quotes if present
+      model.start_operation('MCP: Transform Component', true)
+
       id_str = params["id"].to_s.gsub('"', '')
-      log "Looking for entity with ID: #{id_str}"
-      
       entity = model.find_entity_by_id(id_str.to_i)
-      
-      if entity
-        log "Found entity: #{entity.inspect}"
-        
-        # Handle position
-        if params["position"]
-          pos = params["position"]
-          log "Transforming position to #{pos.inspect}"
-          
-          # Create a transformation to move the entity
-          translation = Geom::Transformation.translation(Geom::Point3d.new(pos[0], pos[1], pos[2]))
-          entity.transform!(translation)
-        end
-        
-        # Handle rotation (in degrees)
-        if params["rotation"]
-          rot = params["rotation"]
-          log "Rotating by #{rot.inspect} degrees"
-          
-          # Convert to radians
-          x_rot = rot[0] * Math::PI / 180
-          y_rot = rot[1] * Math::PI / 180
-          z_rot = rot[2] * Math::PI / 180
-          
-          # Apply rotations
-          if rot[0] != 0
-            rotation = Geom::Transformation.rotation(entity.bounds.center, Geom::Vector3d.new(1, 0, 0), x_rot)
-            entity.transform!(rotation)
-          end
-          
-          if rot[1] != 0
-            rotation = Geom::Transformation.rotation(entity.bounds.center, Geom::Vector3d.new(0, 1, 0), y_rot)
-            entity.transform!(rotation)
-          end
-          
-          if rot[2] != 0
-            rotation = Geom::Transformation.rotation(entity.bounds.center, Geom::Vector3d.new(0, 0, 1), z_rot)
-            entity.transform!(rotation)
-          end
-        end
-        
-        # Handle scale
-        if params["scale"]
-          scale = params["scale"]
-          log "Scaling by #{scale.inspect}"
-          
-          # Create a transformation to scale the entity
-          center = entity.bounds.center
-          scaling = Geom::Transformation.scaling(center, scale[0], scale[1], scale[2])
-          entity.transform!(scaling)
-        end
-        
-        { success: true, id: entity.entityID }
-      else
-        raise "Entity not found"
+      raise "Entity not found: #{id_str}" unless entity
+
+      # Absolute position — sets transformation origin directly
+      if params["position"]
+        pos = params["position"]
+        entity.transformation = Geom::Transformation.new([pos[0], pos[1], pos[2]])
       end
+
+      # Rotation in degrees — applied relative to entity center
+      if params["rotation"]
+        rot = params["rotation"]
+        center = entity.bounds.center
+        if rot[0] != 0
+          entity.transform!(Geom::Transformation.rotation(center, Geom::Vector3d.new(1,0,0), rot[0] * Math::PI / 180))
+        end
+        if rot[1] != 0
+          entity.transform!(Geom::Transformation.rotation(center, Geom::Vector3d.new(0,1,0), rot[1] * Math::PI / 180))
+        end
+        if rot[2] != 0
+          entity.transform!(Geom::Transformation.rotation(center, Geom::Vector3d.new(0,0,1), rot[2] * Math::PI / 180))
+        end
+      end
+
+      # Scale relative to entity center
+      if params["scale"]
+        s = params["scale"]
+        entity.transform!(Geom::Transformation.scaling(entity.bounds.center, s[0], s[1], s[2]))
+      end
+
+      model.commit_operation
+      { success: true, id: entity.entityID }
+    rescue => e
+      model.abort_operation rescue nil
+      raise e
     end
 
     def get_selection
@@ -695,512 +691,106 @@ module SU_MCP
     end
     
     def set_material(params)
-      log "Setting material with params: #{params.inspect}"
       model = Sketchup.active_model
-      
-      # Handle ID format - strip quotes if present
+      model.start_operation('MCP: Set Material', true)
+
       id_str = params["id"].to_s.gsub('"', '')
-      log "Looking for entity with ID: #{id_str}"
-      
       entity = model.find_entity_by_id(id_str.to_i)
-      
-      if entity
-        log "Found entity: #{entity.inspect}"
-        
-        material_name = params["material"]
-        log "Setting material to: #{material_name}"
-        
-        # Get or create the material
-        material = model.materials[material_name]
-        if !material
-          # Create a new material if it doesn't exist
-          material = model.materials.add(material_name)
-          
-          # Handle color specification
-          case material_name.downcase
-          when "red"
-            material.color = Sketchup::Color.new(255, 0, 0)
-          when "green"
-            material.color = Sketchup::Color.new(0, 255, 0)
-          when "blue"
-            material.color = Sketchup::Color.new(0, 0, 255)
-          when "yellow"
-            material.color = Sketchup::Color.new(255, 255, 0)
-          when "cyan", "turquoise"
-            material.color = Sketchup::Color.new(0, 255, 255)
-          when "magenta", "purple"
-            material.color = Sketchup::Color.new(255, 0, 255)
-          when "white"
-            material.color = Sketchup::Color.new(255, 255, 255)
-          when "black"
-            material.color = Sketchup::Color.new(0, 0, 0)
-          when "brown"
-            material.color = Sketchup::Color.new(139, 69, 19)
-          when "orange"
-            material.color = Sketchup::Color.new(255, 165, 0)
-          when "gray", "grey"
-            material.color = Sketchup::Color.new(128, 128, 128)
+      raise "Entity not found: #{id_str}" unless entity
+
+      material_name = params["material"]
+
+      # Get or create the material
+      material = model.materials[material_name]
+      unless material
+        material = model.materials.add(material_name)
+        case material_name.downcase
+        when "red"     then material.color = Sketchup::Color.new(255, 0, 0)
+        when "green"   then material.color = Sketchup::Color.new(0, 255, 0)
+        when "blue"    then material.color = Sketchup::Color.new(0, 0, 255)
+        when "yellow"  then material.color = Sketchup::Color.new(255, 255, 0)
+        when "cyan", "turquoise" then material.color = Sketchup::Color.new(0, 255, 255)
+        when "magenta", "purple" then material.color = Sketchup::Color.new(255, 0, 255)
+        when "white"   then material.color = Sketchup::Color.new(255, 255, 255)
+        when "black"   then material.color = Sketchup::Color.new(0, 0, 0)
+        when "brown"   then material.color = Sketchup::Color.new(139, 69, 19)
+        when "orange"  then material.color = Sketchup::Color.new(255, 165, 0)
+        when "gray", "grey" then material.color = Sketchup::Color.new(128, 128, 128)
+        else
+          if material_name.start_with?("#") && material_name.length == 7
+            r = material_name[1..2].to_i(16)
+            g = material_name[3..4].to_i(16)
+            b = material_name[5..6].to_i(16)
+            material.color = Sketchup::Color.new(r, g, b)
           else
-            # If it's a hex color code like "#FF0000"
-            if material_name.start_with?("#") && material_name.length == 7
-              begin
-                r = material_name[1..2].to_i(16)
-                g = material_name[3..4].to_i(16)
-                b = material_name[5..6].to_i(16)
-                material.color = Sketchup::Color.new(r, g, b)
-              rescue
-                # Default to a wood color if parsing fails
-                material.color = Sketchup::Color.new(184, 134, 72)
-              end
-            else
-              # Default to a wood color
-              material.color = Sketchup::Color.new(184, 134, 72)
-            end
+            material.color = Sketchup::Color.new(184, 134, 72)
           end
         end
-        
-        # Apply the material to the entity
-        if entity.respond_to?(:material=)
-          entity.material = material
-        elsif entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance)
-          # For groups and components, we need to apply to all faces
-          entities = entity.is_a?(Sketchup::Group) ? entity.entities : entity.definition.entities
-          entities.grep(Sketchup::Face).each { |face| face.material = material }
-        end
-        
-        { success: true, id: entity.entityID }
-      else
-        raise "Entity not found"
       end
+
+      # Apply material
+      if entity.respond_to?(:material=)
+        entity.material = material
+      elsif entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance)
+        ents = entity.is_a?(Sketchup::Group) ? entity.entities : entity.definition.entities
+        ents.grep(Sketchup::Face).each { |face| face.material = material }
+      end
+
+      model.commit_operation
+      { success: true, id: entity.entityID }
+    rescue => e
+      model.abort_operation rescue nil
+      raise e
     end
     
     def boolean_operation(params)
-      log "Performing boolean operation with params: #{params.inspect}"
       model = Sketchup.active_model
-      
-      # Get operation type
+      model.start_operation('MCP: Boolean Operation', true)
+
       operation_type = params["operation"]
       unless ["union", "difference", "intersection"].include?(operation_type)
         raise "Invalid boolean operation: #{operation_type}. Must be 'union', 'difference', or 'intersection'."
       end
-      
-      # Get target and tool entities
+
       target_id = params["target_id"].to_s.gsub('"', '')
       tool_id = params["tool_id"].to_s.gsub('"', '')
-      
-      log "Looking for target entity with ID: #{target_id}"
-      target_entity = model.find_entity_by_id(target_id.to_i)
-      
-      log "Looking for tool entity with ID: #{tool_id}"
-      tool_entity = model.find_entity_by_id(tool_id.to_i)
-      
-      unless target_entity && tool_entity
-        missing = []
-        missing << "target" unless target_entity
-        missing << "tool" unless tool_entity
-        raise "Entity not found: #{missing.join(', ')}"
-      end
-      
-      # Ensure both entities are groups or component instances
-      unless (target_entity.is_a?(Sketchup::Group) || target_entity.is_a?(Sketchup::ComponentInstance)) &&
-             (tool_entity.is_a?(Sketchup::Group) || tool_entity.is_a?(Sketchup::ComponentInstance))
+      target = model.find_entity_by_id(target_id.to_i)
+      tool_ent = model.find_entity_by_id(tool_id.to_i)
+
+      missing = []
+      missing << "target (#{target_id})" unless target
+      missing << "tool (#{tool_id})" unless tool_ent
+      raise "Entity not found: #{missing.join(', ')}" unless missing.empty?
+
+      unless (target.is_a?(Sketchup::Group) || target.is_a?(Sketchup::ComponentInstance)) &&
+             (tool_ent.is_a?(Sketchup::Group) || tool_ent.is_a?(Sketchup::ComponentInstance))
         raise "Boolean operations require groups or component instances"
       end
-      
-      # Create a new group to hold the result
-      result_group = model.active_entities.add_group
-      
-      # Perform the boolean operation
-      case operation_type
-      when "union"
-        log "Performing union operation"
-        perform_union(target_entity, tool_entity, result_group)
-      when "difference"
-        log "Performing difference operation"
-        perform_difference(target_entity, tool_entity, result_group)
-      when "intersection"
-        log "Performing intersection operation"
-        perform_intersection(target_entity, tool_entity, result_group)
+
+      unless target.manifold? && tool_ent.manifold?
+        raise "Both groups must be manifold solids. target.manifold?=#{target.manifold?}, tool.manifold?=#{tool_ent.manifold?}"
       end
-      
-      # Clean up original entities if requested
-      if params["delete_originals"]
-        target_entity.erase! if target_entity.valid?
-        tool_entity.erase! if tool_entity.valid?
+
+      result = case operation_type
+      when "union"      then target.union(tool_ent)
+      when "difference" then target.subtract(tool_ent)
+      when "intersection" then target.intersect(tool_ent)
       end
-      
-      # Return the result
-      { 
-        success: true, 
-        id: result_group.entityID
-      }
+
+      raise "Boolean #{operation_type} failed — result was nil" if result.nil?
+
+      model.commit_operation
+      { success: true, id: result.entityID }
+    rescue => e
+      model.abort_operation rescue nil
+      raise e
     end
     
-    def perform_union(target, tool, result_group)
-      model = Sketchup.active_model
-      
-      # Create temporary copies of the target and tool
-      target_copy = target.copy
-      tool_copy = tool.copy
-      
-      # Get the transformation of each entity
-      target_transform = target.transformation
-      tool_transform = tool.transformation
-      
-      # Apply the transformations to the copies
-      target_copy.transform!(target_transform)
-      tool_copy.transform!(tool_transform)
-      
-      # Get the entities from the copies
-      target_entities = target_copy.is_a?(Sketchup::Group) ? target_copy.entities : target_copy.definition.entities
-      tool_entities = tool_copy.is_a?(Sketchup::Group) ? tool_copy.entities : tool_copy.definition.entities
-      
-      # Copy all entities from target to result
-      target_entities.each do |entity|
-        entity.copy(result_group.entities)
-      end
-      
-      # Copy all entities from tool to result
-      tool_entities.each do |entity|
-        entity.copy(result_group.entities)
-      end
-      
-      # Clean up temporary copies
-      target_copy.erase!
-      tool_copy.erase!
-      
-      # Outer shell - this will merge overlapping geometry
-      result_group.entities.outer_shell
-    end
+    # Boolean operations now use SketchUp's native Solid Tools API directly
+    # (group.union, group.subtract, group.intersect) in boolean_operation above.
     
-    def perform_difference(target, tool, result_group)
-      model = Sketchup.active_model
-      
-      # Create temporary copies of the target and tool
-      target_copy = target.copy
-      tool_copy = tool.copy
-      
-      # Get the transformation of each entity
-      target_transform = target.transformation
-      tool_transform = tool.transformation
-      
-      # Apply the transformations to the copies
-      target_copy.transform!(target_transform)
-      tool_copy.transform!(tool_transform)
-      
-      # Get the entities from the copies
-      target_entities = target_copy.is_a?(Sketchup::Group) ? target_copy.entities : target_copy.definition.entities
-      tool_entities = tool_copy.is_a?(Sketchup::Group) ? tool_copy.entities : tool_copy.definition.entities
-      
-      # Copy all entities from target to result
-      target_entities.each do |entity|
-        entity.copy(result_group.entities)
-      end
-      
-      # Create a temporary group for the tool
-      temp_tool_group = model.active_entities.add_group
-      
-      # Copy all entities from tool to temp group
-      tool_entities.each do |entity|
-        entity.copy(temp_tool_group.entities)
-      end
-      
-      # Subtract the tool from the result
-      result_group.entities.subtract(temp_tool_group.entities)
-      
-      # Clean up temporary copies and groups
-      target_copy.erase!
-      tool_copy.erase!
-      temp_tool_group.erase!
-    end
-    
-    def perform_intersection(target, tool, result_group)
-      model = Sketchup.active_model
-      
-      # Create temporary copies of the target and tool
-      target_copy = target.copy
-      tool_copy = tool.copy
-      
-      # Get the transformation of each entity
-      target_transform = target.transformation
-      tool_transform = tool.transformation
-      
-      # Apply the transformations to the copies
-      target_copy.transform!(target_transform)
-      tool_copy.transform!(tool_transform)
-      
-      # Get the entities from the copies
-      target_entities = target_copy.is_a?(Sketchup::Group) ? target_copy.entities : target_copy.definition.entities
-      tool_entities = tool_copy.is_a?(Sketchup::Group) ? tool_copy.entities : tool_copy.definition.entities
-      
-      # Create temporary groups for target and tool
-      temp_target_group = model.active_entities.add_group
-      temp_tool_group = model.active_entities.add_group
-      
-      # Copy all entities from target and tool to temp groups
-      target_entities.each do |entity|
-        entity.copy(temp_target_group.entities)
-      end
-      
-      tool_entities.each do |entity|
-        entity.copy(temp_tool_group.entities)
-      end
-      
-      # Perform the intersection
-      result_group.entities.intersect_with(temp_target_group.entities, temp_tool_group.entities)
-      
-      # Clean up temporary copies and groups
-      target_copy.erase!
-      tool_copy.erase!
-      temp_target_group.erase!
-      temp_tool_group.erase!
-    end
-    
-    def chamfer_edges(params)
-      log "Chamfering edges with params: #{params.inspect}"
-      model = Sketchup.active_model
-      
-      # Get entity ID
-      entity_id = params["entity_id"].to_s.gsub('"', '')
-      log "Looking for entity with ID: #{entity_id}"
-      
-      entity = model.find_entity_by_id(entity_id.to_i)
-      unless entity
-        raise "Entity not found: #{entity_id}"
-      end
-      
-      # Ensure entity is a group or component instance
-      unless entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance)
-        raise "Chamfer operation requires a group or component instance"
-      end
-      
-      # Get the distance parameter
-      distance = params["distance"] || 0.5
-      
-      # Get the entities collection
-      entities = entity.is_a?(Sketchup::Group) ? entity.entities : entity.definition.entities
-      
-      # Find all edges in the entity
-      edges = entities.grep(Sketchup::Edge)
-      
-      # If specific edges are provided, filter the edges
-      if params["edge_indices"] && params["edge_indices"].is_a?(Array)
-        edge_indices = params["edge_indices"]
-        edges = edges.select.with_index { |_, i| edge_indices.include?(i) }
-      end
-      
-      # Create a new group to hold the result
-      result_group = model.active_entities.add_group
-      
-      # Copy all entities from the original to the result
-      entities.each do |e|
-        e.copy(result_group.entities)
-      end
-      
-      # Get the edges in the result group
-      result_edges = result_group.entities.grep(Sketchup::Edge)
-      
-      # If specific edges were provided, filter the result edges
-      if params["edge_indices"] && params["edge_indices"].is_a?(Array)
-        edge_indices = params["edge_indices"]
-        result_edges = result_edges.select.with_index { |_, i| edge_indices.include?(i) }
-      end
-      
-      # Perform the chamfer operation
-      begin
-        # Create a transformation for the chamfer
-        chamfer_transform = Geom::Transformation.scaling(1.0 - distance)
-        
-        # For each edge, create a chamfer
-        result_edges.each do |edge|
-          # Get the faces connected to this edge
-          faces = edge.faces
-          next if faces.length < 2
-          
-          # Get the start and end points of the edge
-          start_point = edge.start.position
-          end_point = edge.end.position
-          
-          # Calculate the midpoint of the edge
-          midpoint = Geom::Point3d.new(
-            (start_point.x + end_point.x) / 2.0,
-            (start_point.y + end_point.y) / 2.0,
-            (start_point.z + end_point.z) / 2.0
-          )
-          
-          # Create a chamfer by creating a new face
-          # This is a simplified approach - in a real implementation,
-          # you would need to handle various edge cases
-          new_points = []
-          
-          # For each vertex of the edge
-          [edge.start, edge.end].each do |vertex|
-            # Get all edges connected to this vertex
-            connected_edges = vertex.edges - [edge]
-            
-            # For each connected edge
-            connected_edges.each do |connected_edge|
-              # Get the other vertex of the connected edge
-              other_vertex = (connected_edge.vertices - [vertex])[0]
-              
-              # Calculate a point along the connected edge
-              direction = other_vertex.position - vertex.position
-              new_point = vertex.position.offset(direction, distance)
-              
-              new_points << new_point
-            end
-          end
-          
-          # Create a new face using the new points
-          if new_points.length >= 3
-            result_group.entities.add_face(new_points)
-          end
-        end
-        
-        # Clean up the original entity if requested
-        if params["delete_original"]
-          entity.erase! if entity.valid?
-        end
-        
-        # Return the result
-        { 
-          success: true, 
-          id: result_group.entityID
-        }
-      rescue StandardError => e
-        log "Error in chamfer_edges: #{e.message}"
-        log e.backtrace.join("\n")
-        
-        # Clean up the result group if there was an error
-        result_group.erase! if result_group.valid?
-        
-        raise
-      end
-    end
-    
-    def fillet_edges(params)
-      log "Filleting edges with params: #{params.inspect}"
-      model = Sketchup.active_model
-      
-      # Get entity ID
-      entity_id = params["entity_id"].to_s.gsub('"', '')
-      log "Looking for entity with ID: #{entity_id}"
-      
-      entity = model.find_entity_by_id(entity_id.to_i)
-      unless entity
-        raise "Entity not found: #{entity_id}"
-      end
-      
-      # Ensure entity is a group or component instance
-      unless entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance)
-        raise "Fillet operation requires a group or component instance"
-      end
-      
-      # Get the radius parameter
-      radius = params["radius"] || 0.5
-      
-      # Get the number of segments for the fillet
-      segments = params["segments"] || 8
-      
-      # Get the entities collection
-      entities = entity.is_a?(Sketchup::Group) ? entity.entities : entity.definition.entities
-      
-      # Find all edges in the entity
-      edges = entities.grep(Sketchup::Edge)
-      
-      # If specific edges are provided, filter the edges
-      if params["edge_indices"] && params["edge_indices"].is_a?(Array)
-        edge_indices = params["edge_indices"]
-        edges = edges.select.with_index { |_, i| edge_indices.include?(i) }
-      end
-      
-      # Create a new group to hold the result
-      result_group = model.active_entities.add_group
-      
-      # Copy all entities from the original to the result
-      entities.each do |e|
-        e.copy(result_group.entities)
-      end
-      
-      # Get the edges in the result group
-      result_edges = result_group.entities.grep(Sketchup::Edge)
-      
-      # If specific edges were provided, filter the result edges
-      if params["edge_indices"] && params["edge_indices"].is_a?(Array)
-        edge_indices = params["edge_indices"]
-        result_edges = result_edges.select.with_index { |_, i| edge_indices.include?(i) }
-      end
-      
-      # Perform the fillet operation
-      begin
-        # For each edge, create a fillet
-        result_edges.each do |edge|
-          # Get the faces connected to this edge
-          faces = edge.faces
-          next if faces.length < 2
-          
-          # Get the start and end points of the edge
-          start_point = edge.start.position
-          end_point = edge.end.position
-          
-          # Calculate the midpoint of the edge
-          midpoint = Geom::Point3d.new(
-            (start_point.x + end_point.x) / 2.0,
-            (start_point.y + end_point.y) / 2.0,
-            (start_point.z + end_point.z) / 2.0
-          )
-          
-          # Calculate the edge vector
-          edge_vector = end_point - start_point
-          edge_length = edge_vector.length
-          
-          # Create points for the fillet curve
-          fillet_points = []
-          
-          # Create a series of points along a circular arc
-          (0..segments).each do |i|
-            angle = Math::PI * i / segments
-            
-            # Calculate the point on the arc
-            x = midpoint.x + radius * Math.cos(angle)
-            y = midpoint.y + radius * Math.sin(angle)
-            z = midpoint.z
-            
-            fillet_points << Geom::Point3d.new(x, y, z)
-          end
-          
-          # Create edges connecting the fillet points
-          (0...fillet_points.length - 1).each do |i|
-            result_group.entities.add_line(fillet_points[i], fillet_points[i+1])
-          end
-          
-          # Create a face from the fillet points
-          if fillet_points.length >= 3
-            result_group.entities.add_face(fillet_points)
-          end
-        end
-        
-        # Clean up the original entity if requested
-        if params["delete_original"]
-          entity.erase! if entity.valid?
-        end
-        
-        # Return the result
-        { 
-          success: true, 
-          id: result_group.entityID
-        }
-      rescue StandardError => e
-        log "Error in fillet_edges: #{e.message}"
-        log e.backtrace.join("\n")
-        
-        # Clean up the result group if there was an error
-        result_group.erase! if result_group.valid?
-        
-        raise
-      end
-    end
-    
+    # Chamfer and fillet operations removed — use eval_ruby for edge operations.
+
     def create_mortise_tenon(params)
       log "Creating mortise and tenon joint with params: #{params.inspect}"
       model = Sketchup.active_model
@@ -1823,6 +1413,87 @@ module SU_MCP
       }
     end
     
+    def get_scene_info
+      model = Sketchup.active_model
+      entities_info = model.entities.map do |entity|
+        info = {
+          'entity_id' => entity.entityID,
+          'typename' => entity.typename,
+          'name' => (entity.name rescue '')
+        }
+
+        if entity.respond_to?(:bounds)
+          bb = entity.bounds
+          info['bounds'] = {
+            'min' => [bb.min.x.to_f, bb.min.y.to_f, bb.min.z.to_f],
+            'max' => [bb.max.x.to_f, bb.max.y.to_f, bb.max.z.to_f],
+            'width' => bb.width.to_f,
+            'height' => bb.height.to_f,
+            'depth' => bb.depth.to_f,
+            'center' => [bb.center.x.to_f, bb.center.y.to_f, bb.center.z.to_f]
+          }
+        end
+
+        if entity.respond_to?(:transformation)
+          t = entity.transformation
+          info['position'] = [t.origin.x.to_f, t.origin.y.to_f, t.origin.z.to_f]
+        end
+
+        if entity.respond_to?(:material) && entity.material
+          m = entity.material
+          info['material'] = {
+            'name' => m.name,
+            'color' => [m.color.red, m.color.green, m.color.blue]
+          }
+        end
+
+        if entity.is_a?(Sketchup::Group)
+          info['entity_count'] = entity.entities.length
+          info['is_solid'] = (entity.manifold? rescue false)
+          info['definition_name'] = (entity.definition.name rescue nil)
+        end
+
+        if entity.is_a?(Sketchup::ComponentInstance)
+          info['definition_name'] = entity.definition.name
+          info['is_solid'] = (entity.manifold? rescue false)
+        end
+
+        info
+      end
+
+      {
+        success: true,
+        result: {
+          entity_count: entities_info.length,
+          model_title: model.title,
+          units: model.options["UnitsOptions"]["LengthUnit"],
+          entities: entities_info
+        }.to_json
+      }
+    end
+
+    def get_screenshot(params)
+      model = Sketchup.active_model
+      view = model.active_view
+      require 'tempfile'
+
+      temp_path = File.join(Dir.tmpdir, "sketchup_mcp_screenshot_#{Time.now.to_i}.png")
+      options = {
+        :filename => temp_path,
+        :width => params["width"] || 1920,
+        :height => params["height"] || 1080,
+        :antialias => true,
+        :transparent => false
+      }
+      view.write_image(options)
+
+      image_data = File.binread(temp_path)
+      base64_data = [image_data].pack('m0')
+      File.delete(temp_path) rescue nil
+
+      { success: true, result: base64_data }
+    end
+
     def eval_ruby(params)
       log "Evaluating Ruby code with length: #{params['code'].length}"
       
@@ -1851,7 +1522,7 @@ module SU_MCP
   unless file_loaded?(__FILE__)
     @server = Server.new
     
-    menu = UI.menu("Plugins").add_submenu("MCP Server")
+    menu = UI.menu("Plugins").add_submenu("AA SketchUp MCP")
     menu.add_item("Start Server") { @server.start }
     menu.add_item("Stop Server") { @server.stop }
     

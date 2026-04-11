@@ -33,3 +33,7 @@ ENV/
 ._*
 Thumbs.db
 *.tar.gz
+
+# Agent tooling state
+.ralph/
+.ralphrc
