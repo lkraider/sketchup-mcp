@@ -64,7 +64,7 @@
 - [x] 6.2 Create MockSketchUp TCP server class (tests/mock_sketchup.py)
 - [x] 6.3 Write smoke tests: server bootstrap, tool listing, schema validation
 - [x] 6.4 Write connection tests: retry logic, timeout, malformed JSON, connection refused
-- [ ] 6.5 Write MCP tool tests via in-memory transport
+- [x] 6.5 Write MCP tool tests via mock backend (_send_tool_command + MockSketchUp)
 - [ ] 6.6 Write integration test scripts for live SketchUp testing
 - [x] 6.7 Add pytest config to pyproject.toml
 
