@@ -1,106 +1,143 @@
-# SketchupMCP - Sketchup Model Context Protocol Integration
+# SketchUp MCP
 
-SketchupMCP connects Sketchup to Claude AI through the Model Context Protocol (MCP), allowing Claude to directly interact with and control Sketchup. This integration enables prompt-assisted 3D modeling, scene creation, and manipulation in Sketchup.
+Control SketchUp from AI assistants through the [Model Context Protocol](https://modelcontextprotocol.io/).
 
-Big Shoutout to [Blender MCP](https://github.com/ahujasid/blender-mcp) for the inspiration and structure.
+Write Ruby code, inspect scenes, capture screenshots, and use reusable modeling skills -- all from Claude, Cursor, or any MCP client.
 
-## Features
+Big shoutout to [Blender MCP](https://github.com/ahujasid/blender-mcp) for the inspiration and structure.
 
-* **Two-way communication**: Connect Claude AI to Sketchup through a TCP socket connection
-* **Component manipulation**: Create, modify, delete, and transform components in Sketchup
-* **Material control**: Apply and modify materials and colors
-* **Scene inspection**: Get detailed information about the current Sketchup scene
-* **Selection handling**: Get and manipulate selected components
-* **Ruby code evaluation**: Execute arbitrary Ruby code directly in SketchUp for advanced operations
+## How it works
 
-## Components
+```
+Claude / MCP Client  <-->  MCP Server (Python)  <-->  SketchUp Extension (Ruby, TCP)
+```
 
-The system consists of two main components:
-
-1. **Sketchup Extension**: A Sketchup extension that creates a TCP server within Sketchup to receive and execute commands
-2. **MCP Server (`sketchup_mcp/server.py`)**: A Python server that implements the Model Context Protocol and connects to the Sketchup extension
+The MCP server translates tool calls into commands sent over a persistent TCP socket to a SketchUp extension running inside the app.
 
 ## Installation
 
-### Python Packaging
+### Prerequisites
 
-We're using uv so you'll need to ```brew install uv```
+- [SketchUp](https://www.sketchup.com/) 2021 or later
+- Python 3.10+ with [uv](https://docs.astral.sh/uv/) (`brew install uv`)
 
-### Sketchup Extension
+### 1. Install the SketchUp extension
 
-1. Download or build the latest `.rbz` file
-2. In Sketchup, go to Window > Extension Manager
-3. Click "Install Extension" and select the downloaded `.rbz` file
-4. Restart Sketchup
+Download the latest `.rbz` from [Releases](https://github.com/mhyrr/sketchup-mcp/releases) (or build with `make rbz`), then:
 
-## Usage
+1. In SketchUp, go to **Window > Extension Manager**
+2. Click **Install Extension** and select the `.rbz` file
+3. Restart SketchUp
 
-### Starting the Connection
+### 2. Configure your MCP client
 
-1. In Sketchup, go to Extensions > SketchupMCP > Start Server
-2. The server will start on the default port (9876)
-3. Make sure the MCP server is running in your terminal
-
-### Using with Claude
-
-Configure Claude to use the MCP server by adding the following to your Claude configuration:
+Add this to your Claude Desktop, Cursor, or other MCP client config:
 
 ```json
-    "mcpServers": {
-        "sketchup": {
-            "command": "uvx",
-            "args": [
-                "sketchup-mcp"
-            ]
-        }
+{
+  "mcpServers": {
+    "sketchup": {
+      "command": "uvx",
+      "args": ["sketchup-mcp"]
     }
+  }
+}
 ```
 
-This will pull the [latest from PyPI](https://pypi.org/project/sketchup-mcp/)
+This pulls the [latest release from PyPI](https://pypi.org/project/sketchup-mcp/).
 
-Once connected, Claude can interact with Sketchup using the following capabilities:
+For local development, use:
 
-#### Tools
+```json
+{
+  "mcpServers": {
+    "sketchup": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/sketchup-mcp", "sketchup-mcp"]
+    }
+  }
+}
+```
 
-* `get_scene_info` - Gets information about the current Sketchup scene
-* `get_selected_components` - Gets information about currently selected components
-* `create_component` - Create a new component with specified parameters
-* `delete_component` - Remove a component from the scene
-* `transform_component` - Move, rotate, or scale a component
-* `set_material` - Apply materials to components
-* `export_scene` - Export the current scene to various formats
-* `eval_ruby` - Execute arbitrary Ruby code in SketchUp for advanced operations
+### 3. Connect
 
-### Example Commands
+1. In SketchUp: **Extensions > SketchUp MCP > Start Server** (listens on port 9876)
+2. Start your MCP client -- it connects automatically
 
-Here are some examples of what you can ask Claude to do:
+## Tools
 
-* "Create a simple house model with a roof and windows"
-* "Select all components and get their information"
-* "Make the selected component red"
-* "Move the selected component 10 units up"
-* "Export the current scene as a 3D model"
-* "Create a complex arts and crafts cabinet using Ruby code"
+| Tool | Description |
+|------|-------------|
+| `eval_ruby` | Execute Ruby code in SketchUp. Primary tool for all modeling -- creating geometry, transforms, materials, booleans, etc. Includes an inline API cheat sheet. |
+| `get_scene_info` | Get all entities in the scene with IDs, types, positions, dimensions, materials, and solid status. |
+| `get_screenshot` | Capture the current viewport as a PNG image. |
+| `get_selection` | Get currently selected entities with IDs and types. |
+
+The design philosophy is **one powerful tool** (`eval_ruby`) backed by inspection tools. The AI writes Ruby code directly against the SketchUp API rather than going through a limited set of wrapper functions.
+
+## Resources
+
+MCP resources provide context to the AI without using tool calls:
+
+| Resource | Description |
+|----------|-------------|
+| `sketchup://api-reference` | SketchUp Ruby API quick reference |
+| `sketchup://scene` | Live scene data (entities, positions, materials) |
+| `skills://list` | Available modeling skills with metadata |
+| `skills://{path}` | Ruby code for a specific skill |
+| `skills://resolve/{name}` | Skill + all dependencies in load order |
+| `styles://list` | Available furniture style definitions |
+| `styles://{id}` | Full style definition (proportions, joinery, materials) |
+
+## Skills
+
+Skills are reusable Ruby code recipes organized by complexity:
+
+- **Primitives**: `box`, `cylinder`, `rounded_edge`, `material_application`
+- **Joints**: `mortise_tenon`, `dovetail`, `finger_joint`
+- **Assemblies**: `leg_assembly`, `frame_and_panel`
+
+Skills declare dependencies (e.g., `mortise_tenon` depends on `box`). Use `skills://resolve/{name}` to get a skill with all its transitive dependencies resolved in the correct load order.
+
+## Prompts
+
+Built-in prompts guide the AI through common workflows:
+
+- **`build_in_style`** -- Build furniture in a specific style (Arts & Crafts, Shaker, etc.)
+- **`create_table`** -- Step-by-step table construction with dimensions
+- **`create_room_layout`** -- Create a room shell and lay out furniture
+
+## Example prompts
+
+- "Build me an Arts & Crafts dining table, 72 inches long"
+- "Show me what's in the current model"
+- "Create a mortise-and-tenon joint between these two pieces"
+- "Add four Shaker-style chairs around the table"
+- "Take a screenshot so I can see the current state"
+
+## Development
+
+```bash
+# Install dependencies
+uv sync
+
+# Run tests
+uv run pytest tests/ -m "not integration" -v
+
+# Build the SketchUp extension
+make rbz
+
+# Run the server directly
+uv run sketchup-mcp
+```
 
 ## Troubleshooting
 
-* **Connection issues**: Make sure both the Sketchup extension server and the MCP server are running
-* **Command failures**: Check the Ruby Console in Sketchup for error messages
-* **Timeout errors**: Try simplifying your requests or breaking them into smaller steps
-
-## Technical Details
-
-### Communication Protocol
-
-The system uses a simple JSON-based protocol over TCP sockets:
-
-* **Commands** are sent as JSON objects with a `type` and optional `params`
-* **Responses** are JSON objects with a `status` and `result` or `message`
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+- **"Could not connect to SketchUp"** -- Make sure the SketchUp extension server is running (Extensions > SketchUp MCP > Start Server)
+- **Timeout errors** -- Break complex operations into smaller steps; verify each step with `get_screenshot`
+- **Ruby errors** -- Check the Ruby Console in SketchUp (Window > Ruby Console) for stack traces
+- **Connection drops** -- The server auto-reconnects; if persistent, restart both the extension and MCP server
 
 ## License
 
-MIT 
+MIT

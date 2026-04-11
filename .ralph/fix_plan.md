@@ -56,7 +56,7 @@
 - [x] 5.4 Create server.json for MCP Registry
 - [x] 5.5 Clean up stale files: su_mcp copy.rb, tracked .rbz artifacts, .DS_Store
 - [x] 5.6 Fix pyproject.toml placeholder author/URLs
-- [ ] 5.7 Update README.md for new tool set and install instructions
+- [x] 5.7 Update README.md for new tool set and install instructions
 
 ## Phase 6: Testing
 
