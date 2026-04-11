@@ -1,0 +1,40 @@
+{
+  "name": "Arts & Crafts",
+  "description": "Inspired by the American Arts & Crafts movement (Stickley, Greene & Greene). Emphasizes honest construction, visible joinery, and natural materials.",
+  "proportions": {
+    "notes": "Horizontal emphasis, low center of gravity. Generous overhangs on tabletops. Legs slightly tapered or straight, never turned.",
+    "leg_taper": "subtle or none",
+    "overhang": "1.5–2 inches",
+    "stretcher_placement": "low, 4–6 inches from floor"
+  },
+  "joinery": {
+    "primary": "mortise_tenon",
+    "decorative": ["through_tenon", "exposed_pegs", "breadboard_ends"],
+    "notes": "Joinery is meant to be seen. Through-tenons with wedges, proud dowels, and keyed tenons are hallmarks."
+  },
+  "materials": {
+    "primary_wood": "quartersawn white oak",
+    "finish": "fumed or dark stain with matte/satin topcoat",
+    "colors": {
+      "wood_primary": [101, 67, 33],
+      "wood_secondary": [139, 90, 43],
+      "accent": [45, 30, 15],
+      "hardware": [120, 80, 40]
+    },
+    "hardware": "hand-hammered copper or iron, square/pyramid head screws"
+  },
+  "details": {
+    "edges": "light chamfer or eased edges, never rounded",
+    "panels": "flat or raised, always solid wood (never plywood look)",
+    "slats": "vertical slats in chair backs and side panels, evenly spaced",
+    "corbels": "curved brackets under shelves and tabletops"
+  },
+  "typical_dimensions": {
+    "table_top_thickness": 1.25,
+    "leg_cross_section": [2.5, 2.5],
+    "apron_height": 4.0,
+    "slat_width": 2.0,
+    "slat_spacing": 1.5,
+    "units": "inches"
+  }
+}

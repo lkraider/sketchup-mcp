@@ -36,15 +36,15 @@
 - [x] 3.5 Fix eval_ruby response parsing (replace unreadable one-liner)
 - [x] 3.6 Remove old convenience tools (create_component, delete_component, etc.) — all handled by eval_ruby
 - [x] 3.7 Add MCP Resources: sketchup://scene, sketchup://api-reference, skills://list, skills://{name} (styles://{name} deferred to Phase 4.5)
-- [ ] 3.8 Add MCP Prompts: build_in_style, create_table, create_room_layout
+- [x] 3.8 Add MCP Prompts: build_in_style, create_table, create_room_layout
 
 ## Phase 4: Skills & Examples Library
 
-- [ ] 4.1 Create src/sketchup_mcp/skills/ directory structure (_primitives, _joints, _assemblies, furniture)
-- [ ] 4.2 Write primitive skills: box.rb, cylinder.rb, rounded_edge.rb, material_application.rb
-- [ ] 4.3 Write joint skills: mortise_tenon.rb, dovetail.rb, finger_joint.rb
-- [ ] 4.4 Write assembly skills: leg_assembly.rb, frame_and_panel.rb
-- [ ] 4.5 Create src/sketchup_mcp/styles/ with arts_and_crafts.json, shaker.json
+- [x] 4.1 Create src/sketchup_mcp/skills/ directory structure (_primitives, _joints, _assemblies, furniture)
+- [x] 4.2 Write primitive skills: box.rb, cylinder.rb, rounded_edge.rb, material_application.rb
+- [x] 4.3 Write joint skills: mortise_tenon.rb, dovetail.rb, finger_joint.rb
+- [x] 4.4 Write assembly skills: leg_assembly.rb, frame_and_panel.rb
+- [x] 4.5 Create src/sketchup_mcp/styles/ with arts_and_crafts.json, shaker.json + styles:// resources
 - [ ] 4.6 Create src/sketchup_mcp/api_reference.md (curated SketchUp Ruby API cheat sheet)
 - [ ] 4.7 Wire up skill dependency resolver resource
 

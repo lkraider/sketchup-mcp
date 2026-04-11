@@ -490,6 +490,140 @@ def skill_detail(skill_path: str) -> str:
     return f"# Skill '{skill_path}' not found.\n# Available: {', '.join(available) or 'none (skills dir empty)'}"
 
 
+# --- Styles Resources ---
+
+_STYLES_DIR = Path(__file__).parent / "styles"
+
+
+@mcp.resource("styles://list", name="styles_list",
+              description="List available furniture styles with summaries",
+              mime_type="application/json")
+def styles_list() -> str:
+    """List all available style definitions."""
+    if not _STYLES_DIR.is_dir():
+        return json.dumps({"styles": []})
+
+    styles = []
+    for json_file in sorted(_STYLES_DIR.glob("*.json")):
+        try:
+            data = json.loads(json_file.read_text(encoding="utf-8"))
+            styles.append({
+                "id": json_file.stem,
+                "name": data.get("name", json_file.stem),
+                "description": data.get("description", ""),
+            })
+        except (json.JSONDecodeError, OSError):
+            continue
+    return json.dumps({"styles": styles})
+
+
+@mcp.resource("styles://{style_id}", name="style",
+              description="Get full style definition by ID (e.g. 'arts_and_crafts', 'shaker') — includes proportions, joinery, materials, and dimensions",
+              mime_type="application/json")
+def style_detail(style_id: str) -> str:
+    """Read a specific style definition."""
+    clean = Path(style_id)
+    if ".." in clean.parts:
+        return json.dumps({"error": "invalid style id"})
+
+    target = _STYLES_DIR / f"{clean}.json"
+    if target.is_file() and target.is_relative_to(_STYLES_DIR):
+        return target.read_text(encoding="utf-8")
+
+    available = [f.stem for f in _STYLES_DIR.glob("*.json")] if _STYLES_DIR.is_dir() else []
+    return json.dumps({"error": f"Style '{style_id}' not found", "available": available})
+
+
+# --- MCP Prompts ---
+
+@mcp.prompt()
+def build_in_style(
+    description: Annotated[str, Field(description="What to build (e.g. 'a dining table')")],
+    style: Annotated[str, Field(description="Furniture style (e.g. 'Arts & Crafts', 'Shaker', 'Mid-Century Modern', 'Industrial')")] = "Arts & Crafts",
+) -> str:
+    """Guide the assistant to build a piece of furniture in a specific style."""
+    return (
+        f"Build the following in SketchUp: {description}\n\n"
+        f"Style: {style}\n\n"
+        "## Workflow\n"
+        "1. Read the style definition from `styles://{style_id}` resource for proportions, "
+        "joinery, materials, and dimensions appropriate to this style.\n"
+        "2. Call get_scene_info to see what's already in the model.\n"
+        "3. Plan the piece — list the major components, joinery, and proportions "
+        f"appropriate for the **{style}** style.\n"
+        "4. Build each component step-by-step using eval_ruby. After each major step, "
+        "call get_screenshot to visually verify before continuing.\n"
+        "5. Apply materials and colors consistent with the style.\n"
+        "6. Do a final get_screenshot and describe the finished result.\n\n"
+        "## Rules\n"
+        "- Use inches for all dimensions (SketchUp default).\n"
+        "- Wrap every geometry change in start_operation/commit_operation.\n"
+        "- Return entityIDs so you can reference parts later.\n"
+        "- Keep groups/components named descriptively.\n"
+        "- Check manifold? before any boolean operations.\n"
+    )
+
+
+@mcp.prompt()
+def create_table(
+    width: Annotated[str, Field(description="Table width in inches (e.g. '60')")] = "60",
+    depth: Annotated[str, Field(description="Table depth in inches (e.g. '36')")] = "36",
+    height: Annotated[str, Field(description="Table height in inches (e.g. '30')")] = "30",
+    style: Annotated[str, Field(description="Table style")] = "simple",
+) -> str:
+    """Guide the assistant through building a table with specific dimensions."""
+    return (
+        f"Build a **{style}** table in SketchUp with these dimensions:\n"
+        f"- Width: {width} inches\n"
+        f"- Depth: {depth} inches\n"
+        f"- Height: {height} inches\n\n"
+        "## Steps\n"
+        "1. get_scene_info — check the current model state.\n"
+        "2. Build the tabletop as a group:\n"
+        f"   - Rectangle {width}×{depth} inches, 1 inch thick\n"
+        f"   - Position so top surface is at Z={height}\n"
+        "3. Build four legs as separate groups:\n"
+        f"   - Each leg: 2×2 inches cross-section, {float(height)-1} inches tall\n"
+        "   - Inset 2 inches from each corner\n"
+        "4. Add aprons (stretchers) connecting the legs under the tabletop:\n"
+        "   - 1×3 inch cross-section, flush under the tabletop\n"
+        "5. Apply a wood-tone material to all parts.\n"
+        "6. get_screenshot — verify the result.\n\n"
+        "Name each group descriptively (e.g. 'tabletop', 'leg_front_left'). "
+        "Return all entityIDs at the end.\n"
+    )
+
+
+@mcp.prompt()
+def create_room_layout(
+    width: Annotated[str, Field(description="Room width in feet (e.g. '12')")] = "12",
+    depth: Annotated[str, Field(description="Room depth in feet (e.g. '14')")] = "14",
+    height: Annotated[str, Field(description="Ceiling height in feet (e.g. '9')")] = "9",
+) -> str:
+    """Guide the assistant to create a room shell and lay out furniture."""
+    w_in = float(width) * 12
+    d_in = float(depth) * 12
+    h_in = float(height) * 12
+    return (
+        f"Create a room in SketchUp and lay out basic furniture.\n\n"
+        f"## Room Dimensions\n"
+        f"- {width}ft × {depth}ft × {height}ft ({w_in}×{d_in}×{h_in} inches)\n\n"
+        "## Steps\n"
+        "1. get_scene_info — check the current model.\n"
+        "2. Build the room shell:\n"
+        f"   - Floor: {w_in}×{d_in} inch rectangle at Z=0\n"
+        f"   - Four walls: {h_in} inches tall, 6 inches thick\n"
+        "   - Leave one wall open or add a door opening (36×80 inches)\n"
+        "   - No ceiling (so you can see inside)\n"
+        "3. Add basic furniture placeholders:\n"
+        "   - A table (60×36×30 inches) centered in the room\n"
+        "   - 4 chairs around the table (18×18×36 inches each)\n"
+        "4. Apply materials: floor gets a wood material, walls get a light color.\n"
+        "5. Set the camera with `view.zoom_extents` then get_screenshot.\n\n"
+        "Name every group. Return all entityIDs at the end.\n"
+    )
+
+
 def main():
     mcp.run()
 

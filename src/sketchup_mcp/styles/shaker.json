@@ -1,0 +1,40 @@
+{
+  "name": "Shaker",
+  "description": "Based on Shaker community furniture traditions. Radical simplicity, perfect proportions, and functional beauty without ornament.",
+  "proportions": {
+    "notes": "Light and airy. Slender legs with pronounced taper. Minimal visual weight. Furniture should feel like it could be hung on a peg rail.",
+    "leg_taper": "pronounced, two-sided taper on inside faces",
+    "overhang": "0.5–1 inch",
+    "stretcher_placement": "mid-height or turned rungs"
+  },
+  "joinery": {
+    "primary": "mortise_tenon",
+    "decorative": ["dovetail_drawers", "pegged_joints"],
+    "notes": "Joinery is precise but hidden. Dovetails on drawers, mortise-and-tenon elsewhere. No unnecessary ornament."
+  },
+  "materials": {
+    "primary_wood": "cherry, maple, or pine",
+    "finish": "clear or light stain, smooth satin finish",
+    "colors": {
+      "wood_primary": [178, 120, 68],
+      "wood_secondary": [210, 170, 120],
+      "accent": [200, 50, 50],
+      "hardware": [60, 60, 60]
+    },
+    "hardware": "simple turned wooden knobs, minimal iron or brass"
+  },
+  "details": {
+    "edges": "slightly rounded or eased, never sharp",
+    "panels": "flat panels in frames, no raised panels",
+    "slats": "ladder-back chairs with thin horizontal slats",
+    "corbels": "none — no applied decoration"
+  },
+  "typical_dimensions": {
+    "table_top_thickness": 0.875,
+    "leg_cross_section": [1.75, 1.75],
+    "apron_height": 3.5,
+    "slat_width": 1.5,
+    "slat_spacing": 2.0,
+    "units": "inches"
+  }
+}
