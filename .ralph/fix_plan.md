@@ -52,7 +52,7 @@
 
 - [x] 5.1 Create Makefile (rbz build using zip, version from pyproject.toml)
 - [x] 5.2 Consolidate versions: single source in pyproject.toml, use importlib.metadata
-- [ ] 5.3 Create .github/workflows/release.yml (test, build, publish PyPI, attach rbz, MCP registry)
+- [x] 5.3 Create .github/workflows/release.yml + ci.yml (test, build, publish PyPI, attach rbz)
 - [x] 5.4 Create server.json for MCP Registry
 - [x] 5.5 Clean up stale files: su_mcp copy.rb, tracked .rbz artifacts, .DS_Store
 - [x] 5.6 Fix pyproject.toml placeholder author/URLs
