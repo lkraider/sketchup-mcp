@@ -46,7 +46,7 @@
 - [x] 4.4 Write assembly skills: leg_assembly.rb, frame_and_panel.rb
 - [x] 4.5 Create src/sketchup_mcp/styles/ with arts_and_crafts.json, shaker.json + styles:// resources
 - [x] 4.6 Create src/sketchup_mcp/api_reference.md (curated SketchUp Ruby API cheat sheet)
-- [ ] 4.7 Wire up skill dependency resolver resource
+- [x] 4.7 Wire up skill dependency resolver resource (skills://resolve/{name} + enhanced skills://list with metadata)
 
 ## Phase 5: Packaging & CI/CD
 

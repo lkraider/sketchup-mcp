@@ -349,23 +349,94 @@ async def sketchup_scene() -> str:
 _SKILLS_DIR = Path(__file__).parent / "skills"
 
 
+def _parse_skill_headers(text: str) -> dict:
+    """Parse structured comment headers from a skill .rb file."""
+    import re
+    headers = {}
+    for line in text.splitlines():
+        m = re.match(r"^#\s+(SKILL|LEVEL|DEPENDS|PARAMS|DESCRIPTION):\s*(.*)", line)
+        if m:
+            key = m.group(1).lower()
+            val = m.group(2).strip()
+            if key == "depends":
+                headers[key] = [d.strip() for d in val.split(",") if d.strip() and d.strip() != "none"]
+            elif key == "params":
+                headers[key] = [p.strip() for p in val.split(",") if p.strip()]
+            elif key == "description":
+                headers[key] = headers.get(key, "") + val
+            else:
+                headers[key] = val
+        elif line.startswith("#") and "description" in headers and not re.match(r"^#\s+\w+:", line):
+            # Continuation of multi-line DESCRIPTION
+            extra = line.lstrip("#").strip()
+            if extra:
+                headers["description"] += " " + extra
+        elif not line.startswith("#"):
+            break
+    return headers
+
+
+def _build_skill_index() -> Dict[str, dict]:
+    """Build an index of all skills with parsed metadata."""
+    index = {}
+    if not _SKILLS_DIR.is_dir():
+        return index
+    for rb_file in sorted(_SKILLS_DIR.rglob("*.rb")):
+        rel = rb_file.relative_to(_SKILLS_DIR)
+        category = str(rel.parent).lstrip("_") if str(rel.parent) != "." else "general"
+        text = rb_file.read_text(encoding="utf-8")
+        headers = _parse_skill_headers(text)
+        name = headers.get("skill", rb_file.stem)
+        index[name] = {
+            "name": name,
+            "category": category,
+            "level": headers.get("level", "unknown"),
+            "depends": headers.get("depends", []),
+            "params": headers.get("params", []),
+            "description": headers.get("description", ""),
+            "path": str(rel),
+            "file": str(rb_file),
+        }
+    return index
+
+
+def _resolve_deps(skill_name: str, index: Dict[str, dict]) -> List[str]:
+    """Topological sort: return skill_name and all transitive deps in load order."""
+    visited = set()
+    order = []
+
+    def visit(name: str):
+        if name in visited:
+            return
+        visited.add(name)
+        if name in index:
+            for dep in index[name]["depends"]:
+                visit(dep)
+        order.append(name)
+
+    visit(skill_name)
+    return order
+
+
 @mcp.resource("skills://list", name="skills_list",
-              description="List available SketchUp modeling skills (reusable Ruby code recipes)",
+              description="List available SketchUp modeling skills with metadata (dependencies, params, level)",
               mime_type="application/json")
 def skills_list() -> str:
-    """List all available skill files."""
-    if not _SKILLS_DIR.is_dir():
+    """List all available skill files with parsed metadata."""
+    index = _build_skill_index()
+    if not index:
         return json.dumps({"skills": [], "note": "Skills directory not yet created. Use eval_ruby directly."})
 
     skills = []
-    for rb_file in sorted(_SKILLS_DIR.rglob("*.rb")):
-        rel = rb_file.relative_to(_SKILLS_DIR)
-        # Category is parent dir name, skill name is stem
-        category = str(rel.parent) if str(rel.parent) != "." else "general"
+    for info in index.values():
         skills.append({
-            "name": rb_file.stem,
-            "category": category,
-            "path": str(rel),
+            "name": info["name"],
+            "category": info["category"],
+            "level": info["level"],
+            "depends": info["depends"],
+            "params": info["params"],
+            "description": info["description"],
+            "path": info["path"],
         })
     return json.dumps({"skills": skills})
 
@@ -394,6 +465,39 @@ def skill_detail(skill_path: str) -> str:
     if _SKILLS_DIR.is_dir():
         available = [str(f.relative_to(_SKILLS_DIR)) for f in _SKILLS_DIR.rglob("*.rb")]
     return f"# Skill '{skill_path}' not found.\n# Available: {', '.join(available) or 'none (skills dir empty)'}"
+
+
+@mcp.resource("skills://resolve/{skill_name}", name="skill_resolve",
+              description="Resolve a skill and all its transitive dependencies — returns code in load order",
+              mime_type="application/json")
+def skill_resolve(skill_name: str) -> str:
+    """Resolve a skill's dependency tree and return all code in topological order."""
+    index = _build_skill_index()
+    if skill_name not in index:
+        available = list(index.keys())
+        return json.dumps({"error": f"Skill '{skill_name}' not found", "available": available})
+
+    load_order = _resolve_deps(skill_name, index)
+    resolved = []
+    for name in load_order:
+        if name not in index:
+            resolved.append({"name": name, "error": "dependency not found"})
+            continue
+        info = index[name]
+        code = Path(info["file"]).read_text(encoding="utf-8")
+        resolved.append({
+            "name": name,
+            "level": info["level"],
+            "params": info["params"],
+            "description": info["description"],
+            "code": code,
+        })
+
+    return json.dumps({
+        "skill": skill_name,
+        "load_order": load_order,
+        "resolved": resolved,
+    })
 
 
 # --- Styles Resources ---
