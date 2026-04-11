@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
-    {name = "Your Name", email = "your.email@example.com"}
+    {name = "Alex Ashton", email = "56048383+mralexashton@users.noreply.github.com"}
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -14,12 +14,15 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "mcp[cli]>=1.3.0"
+    "mcp[cli]>=1.3.0",
+    "anyio>=4.0",
+    "pydantic>=2.0",
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/sketchup-mcp"
-Issues = "https://github.com/yourusername/sketchup-mcp/issues"
+Homepage = "https://github.com/mhyrr/sketchup-mcp"
+Repository = "https://github.com/mhyrr/sketchup-mcp"
+Issues = "https://github.com/mhyrr/sketchup-mcp/issues"
 
 [project.scripts]
 sketchup-mcp = "sketchup_mcp.server:main"

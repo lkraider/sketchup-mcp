@@ -55,7 +55,7 @@
 - [ ] 5.3 Create .github/workflows/release.yml (test, build, publish PyPI, attach rbz, MCP registry)
 - [ ] 5.4 Create server.json for MCP Registry
 - [x] 5.5 Clean up stale files: su_mcp copy.rb, tracked .rbz artifacts, .DS_Store
-- [ ] 5.6 Fix pyproject.toml placeholder author/URLs
+- [x] 5.6 Fix pyproject.toml placeholder author/URLs
 - [ ] 5.7 Update README.md for new tool set and install instructions
 
 ## Phase 6: Testing
