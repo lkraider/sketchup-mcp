@@ -60,13 +60,13 @@
 
 ## Phase 6: Testing
 
-- [ ] 6.1 Create tests/ directory structure with conftest.py fixtures
-- [ ] 6.2 Create MockSketchUp TCP server class (tests/mock_sketchup.py)
-- [ ] 6.3 Write smoke tests: server bootstrap, tool listing, schema validation
-- [ ] 6.4 Write connection tests: retry logic, timeout, malformed JSON, connection refused
+- [x] 6.1 Create tests/ directory structure with conftest.py fixtures
+- [x] 6.2 Create MockSketchUp TCP server class (tests/mock_sketchup.py)
+- [x] 6.3 Write smoke tests: server bootstrap, tool listing, schema validation
+- [x] 6.4 Write connection tests: retry logic, timeout, malformed JSON, connection refused
 - [ ] 6.5 Write MCP tool tests via in-memory transport
 - [ ] 6.6 Write integration test scripts for live SketchUp testing
-- [ ] 6.7 Add pytest config to pyproject.toml
+- [x] 6.7 Add pytest config to pyproject.toml
 
 ## Completed
 - [x] Project analyzed and architecture documented
