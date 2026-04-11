@@ -45,7 +45,7 @@
 - [x] 4.3 Write joint skills: mortise_tenon.rb, dovetail.rb, finger_joint.rb
 - [x] 4.4 Write assembly skills: leg_assembly.rb, frame_and_panel.rb
 - [x] 4.5 Create src/sketchup_mcp/styles/ with arts_and_crafts.json, shaker.json + styles:// resources
-- [ ] 4.6 Create src/sketchup_mcp/api_reference.md (curated SketchUp Ruby API cheat sheet)
+- [x] 4.6 Create src/sketchup_mcp/api_reference.md (curated SketchUp Ruby API cheat sheet)
 - [ ] 4.7 Wire up skill dependency resolver resource
 
 ## Phase 5: Packaging & CI/CD
