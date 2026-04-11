@@ -1,0 +1,90 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/registry/main/schema/server.json",
+  "name": "sketchup-mcp",
+  "display_name": "SketchUp MCP",
+  "description": "Control SketchUp through the Model Context Protocol — execute Ruby code, inspect scenes, capture screenshots, and use reusable modeling skills.",
+  "repository": {
+    "url": "https://github.com/mhyrr/sketchup-mcp",
+    "source": "github"
+  },
+  "version_detail": {
+    "version": "0.1.17",
+    "release_date": "2026-04-10",
+    "is_latest": true
+  },
+  "packages": [
+    {
+      "registry_name": "pypi",
+      "name": "sketchup-mcp",
+      "version": "0.1.17"
+    }
+  ],
+  "remotes": {
+    "stdio": {
+      "command": "uvx",
+      "args": ["sketchup-mcp"],
+      "env": {}
+    }
+  },
+  "tools": [
+    {
+      "name": "eval_ruby",
+      "description": "Execute Ruby code in SketchUp's Ruby console. Primary tool for all modeling operations."
+    },
+    {
+      "name": "get_scene_info",
+      "description": "Get complete information about all entities in the current SketchUp scene."
+    },
+    {
+      "name": "get_screenshot",
+      "description": "Capture the current SketchUp viewport as a PNG screenshot."
+    },
+    {
+      "name": "get_selection",
+      "description": "Get currently selected entities in SketchUp with their IDs and types."
+    }
+  ],
+  "resources": [
+    {
+      "name": "api_reference",
+      "uri": "sketchup://api-reference",
+      "description": "SketchUp Ruby API quick reference"
+    },
+    {
+      "name": "scene",
+      "uri": "sketchup://scene",
+      "description": "Live scene information from SketchUp"
+    },
+    {
+      "name": "skills_list",
+      "uri": "skills://list",
+      "description": "Available modeling skills with metadata"
+    },
+    {
+      "name": "skill_resolve",
+      "uri": "skills://resolve/{skill_name}",
+      "description": "Resolve skill dependencies in load order"
+    },
+    {
+      "name": "styles_list",
+      "uri": "styles://list",
+      "description": "Available furniture style definitions"
+    }
+  ],
+  "prompts": [
+    {
+      "name": "build_in_style",
+      "description": "Guide building furniture in a specific style"
+    },
+    {
+      "name": "create_table",
+      "description": "Step-by-step table construction with dimensions"
+    },
+    {
+      "name": "create_room_layout",
+      "description": "Create a room shell and lay out furniture"
+    }
+  ],
+  "tags": ["sketchup", "3d-modeling", "cad", "ruby", "design", "architecture"],
+  "license": "MIT"
+}
