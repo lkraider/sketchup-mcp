@@ -182,6 +182,11 @@ class TestSkillParsing:
 class TestRubyExtensionContract:
     """Static checks for the Ruby extension JSON payload shape."""
 
+    def test_extension_loader_points_at_installed_main_file(self):
+        source = Path("su_mcp.rb").read_text(encoding="utf-8")
+        assert "SketchupExtension.new('AA SketchUp MCP', 'su_mcp/main')" in source
+        assert "su_mcp/su_mcp/main" not in source
+
     def test_get_selection_returns_json_result(self):
         source = Path("su_mcp/su_mcp/main.rb").read_text(encoding="utf-8")
         assert "{ success: true, result: selected_entities.to_json }" in source
