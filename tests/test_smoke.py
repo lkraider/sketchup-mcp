@@ -193,3 +193,9 @@ class TestRubyExtensionContract:
         assert "'id' => entity.entityID" in source
         assert "'entityID' => entity.entityID" in source
         assert "'entity_id' => entity.entityID" in source
+
+    def test_rbz_packaging_keeps_root_loader(self):
+        makefile = Path("Makefile").read_text(encoding="utf-8")
+        assert "zip -r ../dist/su_mcp_v$(VERSION).rbz su_mcp/ extension.json" in makefile
+        assert "zip -j dist/su_mcp_v$(VERSION).rbz su_mcp.rb" in makefile
+        assert "../su_mcp.rb" not in makefile

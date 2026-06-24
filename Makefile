@@ -5,7 +5,8 @@ VERSION := $(shell python3 -c "import re; print(re.search(r'version\s*=\s*\"(.+?
 rbz: clean
 	@echo "Building su_mcp v$(VERSION)..."
 	mkdir -p dist
-	cd su_mcp && zip -r ../dist/su_mcp_v$(VERSION).rbz ../su_mcp.rb su_mcp/ extension.json
+	cd su_mcp && zip -r ../dist/su_mcp_v$(VERSION).rbz su_mcp/ extension.json
+	zip -j dist/su_mcp_v$(VERSION).rbz su_mcp.rb
 	@echo "Created dist/su_mcp_v$(VERSION).rbz"
 
 clean:
