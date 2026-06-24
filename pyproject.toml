@@ -37,6 +37,14 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 package-dir = {"" = "src"}
 
+[tool.setuptools.package-data]
+sketchup_mcp = [
+    "api_reference.md",
+    "workflow_guide.md",
+    "skills/*/*.rb",
+    "styles/*.json",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [

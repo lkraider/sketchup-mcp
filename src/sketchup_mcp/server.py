@@ -180,6 +180,7 @@ mcp = FastMCP(
         "SketchUp uses inches as default units. "
         "Coordinate system: X=red (right), Y=green (into screen), Z=blue (up). "
         "Always wrap geometry changes in model.start_operation('name', true) / model.commit_operation. "
+        "Read sketchup://workflow-guide for the Make-safe workflow and skill execution pattern. "
         "Use get_scene_info first; it reports what's in the model plus the current SketchUp edition and whether solid tools are available. "
         "When a skill is marked `make_safe: false`, treat it as Pro-only and do not use it in SketchUp Make. "
         "Use model.find_entity_by_id to recover prior entityIDs or GUIDs, and call selection.to_a before mutating a selection while iterating. "
@@ -318,6 +319,8 @@ async def get_selection(ctx: Context) -> str:
 
 _API_REFERENCE_PATH = Path(__file__).parent / "api_reference.md"
 API_REFERENCE = _API_REFERENCE_PATH.read_text(encoding="utf-8") if _API_REFERENCE_PATH.is_file() else "API reference file not found."
+_WORKFLOW_GUIDE_PATH = Path(__file__).parent / "workflow_guide.md"
+WORKFLOW_GUIDE = _WORKFLOW_GUIDE_PATH.read_text(encoding="utf-8") if _WORKFLOW_GUIDE_PATH.is_file() else "Workflow guide file not found."
 
 
 @mcp.resource("sketchup://api-reference", name="api_reference",
@@ -326,6 +329,14 @@ API_REFERENCE = _API_REFERENCE_PATH.read_text(encoding="utf-8") if _API_REFERENC
 def sketchup_api_reference() -> str:
     """Static API reference for the SketchUp Ruby API."""
     return API_REFERENCE
+
+
+@mcp.resource("sketchup://workflow-guide", name="workflow_guide",
+              description="Bundled guide for Make-safe modeling, skill execution, and verification loops",
+              mime_type="text/markdown")
+def sketchup_workflow_guide() -> str:
+    """Workflow guide for deployed agents using SketchUp MCP."""
+    return WORKFLOW_GUIDE
 
 
 @mcp.resource("sketchup://scene", name="scene",
@@ -477,16 +488,23 @@ def skill_detail(skill_path: str) -> str:
 
 
 @mcp.resource("skills://resolve/{skill_name}", name="skill_resolve",
-              description="Resolve a skill and all its transitive dependencies — returns code in load order with make_safe metadata",
+              description="Resolve a skill with dependency context and executable target code",
               mime_type="application/json")
 def skill_resolve(skill_name: str) -> str:
-    """Resolve a skill's dependency tree and return all code in topological order."""
+    """Resolve a skill's dependency tree and return executable target code.
+
+    Skill files are executable recipes, not libraries. Dependencies are returned
+    as context for planning, while execute_code contains the safe snippet to run
+    with a params hash.
+    """
     index = _build_skill_index()
     if skill_name not in index:
         available = list(index.keys())
         return json.dumps({"error": f"Skill '{skill_name}' not found", "available": available})
 
     load_order = _resolve_deps(skill_name, index)
+    target_info = index[skill_name]
+    target_code = Path(target_info["file"]).read_text(encoding="utf-8")
     resolved = []
     for name in load_order:
         if name not in index:
@@ -500,12 +518,33 @@ def skill_resolve(skill_name: str) -> str:
             "params": info["params"],
             "description": info["description"],
             "make_safe": info["make_safe"],
+            "execute": name == skill_name,
             "code": code,
         })
 
     return json.dumps({
         "skill": skill_name,
         "load_order": load_order,
+        "target": {
+            "name": target_info["name"],
+            "level": target_info["level"],
+            "params": target_info["params"],
+            "description": target_info["description"],
+            "make_safe": target_info["make_safe"],
+        },
+        "dependency_context": [
+            {
+                "name": index[name]["name"],
+                "level": index[name]["level"],
+                "params": index[name]["params"],
+                "description": index[name]["description"],
+                "make_safe": index[name]["make_safe"],
+            }
+            for name in load_order
+            if name in index and name != skill_name
+        ],
+        "execute_code": target_code,
+        "execution_note": "Prepend a Ruby params hash, then run execute_code. Bundled dependencies are planning context; do not concatenate and execute dependency recipes as setup code.",
         "resolved": resolved,
     })
 

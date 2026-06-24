@@ -600,12 +600,16 @@ module SU_MCP
       
       selected_entities = selection.map do |entity|
         {
-          id: entity.entityID,
-          type: entity.typename.downcase
+          'id' => entity.entityID,
+          'entityID' => entity.entityID,
+          'entity_id' => entity.entityID,
+          'type' => entity.typename.downcase,
+          'typename' => entity.typename,
+          'name' => (entity.name rescue '')
         }
       end
       
-      { success: true, entities: selected_entities }
+      { success: true, result: selected_entities.to_json }
     end
     
     def export_scene(params)
@@ -1444,7 +1448,10 @@ module SU_MCP
       model = Sketchup.active_model
       entities_info = model.entities.map do |entity|
         info = {
+          'id' => entity.entityID,
+          'entityID' => entity.entityID,
           'entity_id' => entity.entityID,
+          'type' => entity.typename.downcase,
           'typename' => entity.typename,
           'name' => (entity.name rescue '')
         }

@@ -1,10 +1,13 @@
 """Smoke tests: server imports, tool listing, resource listing, skill parsing."""
 
 import json
+from pathlib import Path
 import pytest
 from sketchup_mcp.server import (
     mcp,
     API_REFERENCE,
+    WORKFLOW_GUIDE,
+    sketchup_workflow_guide,
     skills_list,
     styles_list,
     style_detail,
@@ -26,6 +29,7 @@ class TestServerBootstrap:
         assert "make_safe" in mcp.instructions
         assert "find_entity_by_id" in mcp.instructions
         assert "selection.to_a" in mcp.instructions
+        assert "sketchup://workflow-guide" in mcp.instructions
 
     def test_api_reference_loaded(self):
         assert len(API_REFERENCE) > 1000
@@ -37,6 +41,21 @@ class TestServerBootstrap:
         assert "write_image" in API_REFERENCE
         assert "model.start_operation" in API_REFERENCE
         assert "manifold?" not in API_REFERENCE
+
+    def test_workflow_guide_loaded(self):
+        assert len(WORKFLOW_GUIDE) > 1000
+        assert "SketchUp 2017 Make Rules" in WORKFLOW_GUIDE
+        assert "execute_code" in WORKFLOW_GUIDE
+        assert "params" in WORKFLOW_GUIDE
+        assert sketchup_workflow_guide() == WORKFLOW_GUIDE
+
+    def test_package_data_includes_bundled_docs(self):
+        pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
+        assert "[tool.setuptools.package-data]" in pyproject
+        assert "api_reference.md" in pyproject
+        assert "workflow_guide.md" in pyproject
+        assert "skills/*/*.rb" in pyproject
+        assert "styles/*.json" in pyproject
 
 
 class TestToolSchemas:
@@ -98,8 +117,16 @@ class TestResources:
     def test_skill_resolve_with_deps(self):
         result = json.loads(skill_resolve("mortise_tenon"))
         assert result["load_order"] == ["box", "mortise_tenon"]
+        assert result["target"]["name"] == "mortise_tenon"
+        assert result["target"]["make_safe"] is False
+        assert result["dependency_context"][0]["name"] == "box"
+        assert result["execute_code"] == result["resolved"][1]["code"]
+        assert "params" in result["execute_code"]
+        assert "do not concatenate" in result["execution_note"]
         assert len(result["resolved"]) == 2
         assert result["resolved"][0]["name"] == "box"
+        assert result["resolved"][0]["execute"] is False
+        assert result["resolved"][1]["execute"] is True
         assert result["resolved"][1]["make_safe"] is False
 
     def test_skill_resolve_no_deps(self):
@@ -143,3 +170,19 @@ class TestSkillParsing:
         assert index["mortise_tenon"]["depends"] == ["box"]
         assert index["box"]["make_safe"] is True
         assert index["mortise_tenon"]["make_safe"] is False
+
+
+class TestRubyExtensionContract:
+    """Static checks for the Ruby extension JSON payload shape."""
+
+    def test_get_selection_returns_json_result(self):
+        source = Path("su_mcp/su_mcp/main.rb").read_text(encoding="utf-8")
+        assert "{ success: true, result: selected_entities.to_json }" in source
+        assert "'entityID' => entity.entityID" in source
+        assert "'typename' => entity.typename" in source
+
+    def test_scene_info_has_id_aliases(self):
+        source = Path("su_mcp/su_mcp/main.rb").read_text(encoding="utf-8")
+        assert "'id' => entity.entityID" in source
+        assert "'entityID' => entity.entityID" in source
+        assert "'entity_id' => entity.entityID" in source

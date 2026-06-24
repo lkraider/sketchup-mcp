@@ -75,7 +75,7 @@ For local development, use:
 
 | Tool | Description |
 |------|-------------|
-| `eval_ruby` | Execute Ruby code in SketchUp. Primary tool for all modeling -- creating geometry, transforms, materials, booleans, etc. Includes an inline API cheat sheet. |
+| `eval_ruby` | Execute Ruby code in SketchUp. Primary tool for Make-safe modeling -- creating geometry, transforms, materials, inspection helpers, and screenshots. Includes an inline API cheat sheet. |
 | `get_scene_info` | Get all entities in the scene with IDs, types, positions, dimensions, materials, solid status, and a capability note. |
 | `get_screenshot` | Capture the current viewport as a PNG image. |
 | `get_selection` | Get currently selected entities with IDs and types. |
@@ -89,10 +89,11 @@ MCP resources provide context to the AI without using tool calls:
 | Resource | Description |
 |----------|-------------|
 | `sketchup://api-reference` | SketchUp Ruby API quick reference |
+| `sketchup://workflow-guide` | Make-safe modeling workflow, skill execution pattern, and verification loop |
 | `sketchup://scene` | Live scene data (entities, positions, materials, edition/capabilities) |
 | `skills://list` | Available modeling skills with metadata, including `make_safe` |
 | `skills://{path}` | Ruby code for a specific skill |
-| `skills://resolve/{name}` | Skill + all dependencies in load order |
+| `skills://resolve/{name}` | Skill target metadata, dependency context, and executable `execute_code` |
 | `styles://list` | Available furniture style definitions |
 | `styles://{id}` | Full style definition (proportions, joinery, materials) |
 
@@ -104,8 +105,10 @@ Skills are reusable Ruby code recipes organized by complexity:
 - **Make-safe assemblies**: `leg_assembly`, `frame_and_panel`
 - **Pro-only joint helpers**: `mortise_tenon`, `dovetail`, `finger_joint` (marked `make_safe: false`)
 
-Skills declare dependencies (e.g., `mortise_tenon` depends on `box`). Use `skills://resolve/{name}` to get a skill with all its transitive dependencies resolved in the correct load order.
+Skills declare dependencies as planning context (e.g., `mortise_tenon` depends on box-like solid geometry concepts).
+Use `skills://resolve/{name}` to get the target skill's `execute_code`, target metadata, and dependency context.
 The `skills://list` resource exposes a `make_safe` flag so Make users can ignore Pro-only helpers.
+Skill files are executable Ruby recipes. Read `sketchup://workflow-guide` before running them: prepend a `params` hash and execute the resolved skill's `execute_code`. Treat dependency entries as planning context unless a future skill explicitly defines reusable functions.
 
 ## Prompts
 
@@ -119,7 +122,7 @@ Built-in prompts guide the AI through common workflows:
 
 - "Build me an Arts & Crafts dining table, 72 inches long"
 - "Show me what's in the current model"
-- "Create a mortise-and-tenon joint between these two pieces"
+- "Create a visual Make-safe mortise-and-tenon representation between these two pieces"
 - "Add four Shaker-style chairs around the table"
 - "Take a screenshot so I can see the current state"
 

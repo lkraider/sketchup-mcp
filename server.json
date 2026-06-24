@@ -51,6 +51,11 @@
       "description": "SketchUp Ruby API quick reference for Make-safe modeling workflows"
     },
     {
+      "name": "workflow_guide",
+      "uri": "sketchup://workflow-guide",
+      "description": "Bundled guide for Make-safe modeling, skill execution, and verification loops"
+    },
+    {
       "name": "scene",
       "uri": "sketchup://scene",
       "description": "Live scene information from SketchUp, including edition/capability notes"
@@ -63,7 +68,7 @@
     {
       "name": "skill_resolve",
       "uri": "skills://resolve/{skill_name}",
-      "description": "Resolve skill dependencies in load order, including make_safe metadata"
+      "description": "Resolve a skill with executable target code, dependency context, and make_safe metadata"
     },
     {
       "name": "styles_list",
