@@ -1558,7 +1558,7 @@ module SU_MCP
   unless file_loaded?(__FILE__)
     @server = Server.new
     
-    menu = UI.menu("Plugins").add_submenu("AA SketchUp MCP")
+    menu = UI.menu("Extensions").add_submenu("AA SketchUp MCP")
     menu.add_item("Start Server") { @server.start }
     menu.add_item("Stop Server") { @server.stop }
     

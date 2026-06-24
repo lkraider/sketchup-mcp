@@ -10,7 +10,7 @@ rbz: clean
 	@echo "Created dist/su_mcp_v$(VERSION).rbz"
 
 clean:
-	rm -rf dist/
+	rm -rf dist/su_mcp_v$(VERSION).rbz
 
 test:
 	uv run pytest tests/ -m "not integration" -v
