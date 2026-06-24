@@ -24,12 +24,17 @@ class TestServerBootstrap:
         assert mcp.instructions is not None
         assert "Ruby" in mcp.instructions
         assert "make_safe" in mcp.instructions
+        assert "find_entity_by_id" in mcp.instructions
+        assert "selection.to_a" in mcp.instructions
 
     def test_api_reference_loaded(self):
         assert len(API_REFERENCE) > 1000
         assert "SketchUp Ruby API" in API_REFERENCE
         assert "SketchUp 2017 Make" in API_REFERENCE
         assert "Sketchup.is_pro?" in API_REFERENCE
+        assert "find_entity_by_id" in API_REFERENCE
+        assert "selection.to_a" in API_REFERENCE
+        assert "write_image" in API_REFERENCE
         assert "model.start_operation" in API_REFERENCE
         assert "manifold?" not in API_REFERENCE
 

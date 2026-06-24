@@ -12,8 +12,8 @@ Solid Tools (`subtract`, `union`, `intersect`, `trim`, `split`) are Pro-only and
 ## Model & Entities
 - `model = Sketchup.active_model`
 - `entities = model.active_entities`
-- `model.find_entity_by_id(integer_id)` — find entity by ID
-- `model.selection` — current selection (Array-like)
+- `model.find_entity_by_id(id_or_guid)` — find entity by entityID or GUID; arrays are allowed
+- `model.selection` — current selection (Array-like); use `selection.to_a` before mutating it while iterating
 - `model.definitions` — component definitions collection
 - `model.active_path` — current editing context (nil if at top level)
 
@@ -103,7 +103,7 @@ SketchUp uses **inches** internally. Convert with:
 - `camera.set(eye, target, up)` — position camera
 - `camera.eye` — camera position (Point3d)
 - `camera.target` — look-at point (Point3d)
-- `view.write_image(filename, width, height)` — export viewport image
+- `view.write_image(filename_or_hash, width, height, antialias, compression)` — export the active view image
 
 ## Layers/Tags
 - `model.layers` — layers collection
