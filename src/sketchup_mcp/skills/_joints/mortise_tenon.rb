@@ -1,12 +1,14 @@
 # SKILL: mortise_tenon
 # LEVEL: joint
 # DEPENDS: box
+# MAKE_SAFE: false
 # PARAMS: mortise_group_id, tenon_group_id, width, height, depth, position
 # DESCRIPTION: Create a mortise-and-tenon joint between two groups. Cuts a mortise
 #   (rectangular hole) in the first group and adds a tenon (rectangular protrusion)
 #   to the second group. Both groups must be manifold solids.
 #
 # The position parameter specifies where the joint center is on the mortise group face.
+# Requires SketchUp Pro solid tools; not supported in SketchUp 2017 Make.
 # Returns { mortise_id: entityID, tenon_id: entityID }.
 
 model = Sketchup.active_model

@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/registry/main/schema/server.json",
   "name": "sketchup-mcp",
   "display_name": "SketchUp MCP",
-  "description": "Control SketchUp through the Model Context Protocol — execute Ruby code, inspect scenes, capture screenshots, and use reusable modeling skills.",
+  "description": "Control SketchUp through the Model Context Protocol — execute Ruby code, inspect scenes, capture screenshots, and use reusable modeling skills. Core support targets SketchUp 2017 Make; Pro-only solid workflows are marked make_safe=false.",
   "repository": {
     "url": "https://github.com/mhyrr/sketchup-mcp",
     "source": "github"
@@ -29,11 +29,11 @@
   "tools": [
     {
       "name": "eval_ruby",
-      "description": "Execute Ruby code in SketchUp's Ruby console. Primary tool for all modeling operations."
+      "description": "Execute Ruby code in SketchUp's Ruby console. Primary tool for all modeling operations; use Make-safe patterns on SketchUp 2017 Make."
     },
     {
       "name": "get_scene_info",
-      "description": "Get complete information about all entities in the current SketchUp scene."
+      "description": "Get complete information about all entities in the current SketchUp scene, including edition/capability notes."
     },
     {
       "name": "get_screenshot",
@@ -48,22 +48,22 @@
     {
       "name": "api_reference",
       "uri": "sketchup://api-reference",
-      "description": "SketchUp Ruby API quick reference"
+      "description": "SketchUp Ruby API quick reference for Make-safe modeling workflows"
     },
     {
       "name": "scene",
       "uri": "sketchup://scene",
-      "description": "Live scene information from SketchUp"
+      "description": "Live scene information from SketchUp, including edition/capability notes"
     },
     {
       "name": "skills_list",
       "uri": "skills://list",
-      "description": "Available modeling skills with metadata"
+      "description": "Available modeling skills with metadata, including make_safe"
     },
     {
       "name": "skill_resolve",
       "uri": "skills://resolve/{skill_name}",
-      "description": "Resolve skill dependencies in load order"
+      "description": "Resolve skill dependencies in load order, including make_safe metadata"
     },
     {
       "name": "styles_list",

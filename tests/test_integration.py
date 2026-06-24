@@ -60,6 +60,8 @@ class TestLiveSceneInfo:
         text = result["content"][0]["text"]
         data = json.loads(text)
         assert "entities" in data or "entity_count" in data
+        assert "sketchup_edition" in data
+        assert "solid_tools_available" in data
 
 
 class TestLiveGeometry:

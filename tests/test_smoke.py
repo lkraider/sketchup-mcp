@@ -23,11 +23,15 @@ class TestServerBootstrap:
     def test_server_has_instructions(self):
         assert mcp.instructions is not None
         assert "Ruby" in mcp.instructions
+        assert "make_safe" in mcp.instructions
 
     def test_api_reference_loaded(self):
         assert len(API_REFERENCE) > 1000
         assert "SketchUp Ruby API" in API_REFERENCE
+        assert "SketchUp 2017 Make" in API_REFERENCE
+        assert "Sketchup.is_pro?" in API_REFERENCE
         assert "model.start_operation" in API_REFERENCE
+        assert "manifold?" not in API_REFERENCE
 
 
 class TestToolSchemas:
@@ -61,11 +65,13 @@ class TestResources:
 
     def test_skills_list_has_metadata(self):
         result = json.loads(skills_list())
-        skill = result["skills"][0]
+        skill = next(s for s in result["skills"] if s["name"] == "mortise_tenon")
         assert "name" in skill
         assert "level" in skill
         assert "depends" in skill
         assert "description" in skill
+        assert "make_safe" in skill
+        assert skill["make_safe"] is False
 
     def test_styles_list(self):
         result = json.loads(styles_list())
@@ -89,6 +95,7 @@ class TestResources:
         assert result["load_order"] == ["box", "mortise_tenon"]
         assert len(result["resolved"]) == 2
         assert result["resolved"][0]["name"] == "box"
+        assert result["resolved"][1]["make_safe"] is False
 
     def test_skill_resolve_no_deps(self):
         result = json.loads(skill_resolve("box"))
@@ -129,3 +136,5 @@ class TestSkillParsing:
         assert "box" in index
         assert "mortise_tenon" in index
         assert index["mortise_tenon"]["depends"] == ["box"]
+        assert index["box"]["make_safe"] is True
+        assert index["mortise_tenon"]["make_safe"] is False

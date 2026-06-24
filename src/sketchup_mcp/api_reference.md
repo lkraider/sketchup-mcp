@@ -1,5 +1,14 @@
 # SketchUp Ruby API Quick Reference
 
+## SketchUp Runtime
+- `Sketchup.is_pro?` — `true` in Pro, `false` in Make
+- `Sketchup.version` — current SketchUp version string
+
+## Compatibility Note
+This quick reference targets SketchUp 2017 Make for the core MCP surface.
+Use the sections below for geometry, transforms, materials, inspection, and screenshots.
+Solid Tools (`subtract`, `union`, `intersect`, `trim`, `split`) are Pro-only and should not be used in Make workflows.
+
 ## Model & Entities
 - `model = Sketchup.active_model`
 - `entities = model.active_entities`
@@ -22,7 +31,6 @@ Use `model.abort_operation` in rescue blocks.
 - `face.pushpull(distance)` — extrude face
 - `group.copy` — duplicate group
 - `group.explode` — explode group into loose geometry
-- `group.manifold?` — check if group is a solid
 - `group.entityID` — unique integer ID (use to reference later)
 - `group.name = "descriptive_name"` — name a group
 - `group.entities.count` — number of child entities
@@ -43,13 +51,6 @@ Use `model.abort_operation` in rescue blocks.
 - `Geom::Transformation.scaling(xscale, yscale, zscale)` — non-uniform scale
 - Combine transforms: `t1 * t2` (applied right-to-left)
 - Identity: `Geom::Transformation.new` or `IDENTITY`
-
-## Boolean Operations (both groups must be manifold/solid)
-- `group.subtract(other_group)` — subtract
-- `group.union(other_group)` — union
-- `group.intersect(other_group)` — intersect
-- `group.trim(other_group)` — trim
-- `group.split(other_group)` — split
 
 ## Faces & Edges
 - `face.area` — face area (in square inches)
@@ -153,14 +154,13 @@ group.transformation = t_move * t_rotate
 ```ruby
 # Iterate all groups in model
 model.active_entities.grep(Sketchup::Group).each do |g|
-  puts "#{g.name}: #{g.entityID} — solid=#{g.manifold?}"
+  puts "#{g.name}: #{g.entityID}"
 end
 ```
 
 ## Important Notes
 - Always call `.to_f` on Length values before putting them in JSON
 - Entity IDs are integers — return them to reference geometry later
-- Check `manifold?` before boolean operations
 - Nested groups: access inner geometry via `group.entities`
 - Use `.degrees` to convert degrees to radians: `45.degrees`
 - `ORIGIN`, `X_AXIS`, `Y_AXIS`, `Z_AXIS` are predefined constants

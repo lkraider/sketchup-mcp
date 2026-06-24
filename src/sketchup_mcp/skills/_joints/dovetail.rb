@@ -1,12 +1,14 @@
 # SKILL: dovetail
 # LEVEL: joint
 # DEPENDS: box
+# MAKE_SAFE: false
 # PARAMS: board_group_id, tail_count, board_thickness, board_width, pin_angle=14
 # DESCRIPTION: Cut dovetail pins into a board end. Creates the classic trapezoidal
 #   interlocking pattern used in drawer construction. The tail_count determines how
 #   many tails are cut. Pin angle is in degrees (traditionally 14° for hardwood,
 #   8° for softwood).
 #
+# Requires SketchUp Pro solid tools; not supported in SketchUp 2017 Make.
 # Returns the entityID of the modified group.
 
 model = Sketchup.active_model

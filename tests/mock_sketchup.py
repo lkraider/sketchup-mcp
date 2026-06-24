@@ -34,6 +34,8 @@ class MockSketchUp:
             },
             "get_scene_info": {
                 "content": [{"type": "text", "text": json.dumps({
+                    "sketchup_edition": "mock",
+                    "solid_tools_available": False,
                     "entities": [],
                     "entity_count": 0,
                 })}]

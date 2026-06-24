@@ -1,11 +1,13 @@
 # SKILL: finger_joint
 # LEVEL: joint
 # DEPENDS: box
+# MAKE_SAFE: false
 # PARAMS: group_id, finger_count, board_thickness, board_width, axis="y"
 # DESCRIPTION: Cut box/finger joints along the end of a board. Creates alternating
 #   rectangular fingers and slots. Simpler than dovetails but very strong.
 #   Axis parameter controls which direction the fingers run (y or z).
 #
+# Requires SketchUp Pro solid tools; not supported in SketchUp 2017 Make.
 # Returns the entityID of the modified group.
 
 model = Sketchup.active_model

@@ -63,6 +63,8 @@ class TestGetSceneInfo:
         data = json.loads(result["content"][0]["text"])
         assert "entities" in data
         assert data["entity_count"] == 0
+        assert data["sketchup_edition"] == "mock"
+        assert data["solid_tools_available"] is False
 
     def test_scene_with_entities(self, mock_backend):
         scene_data = {

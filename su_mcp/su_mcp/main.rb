@@ -26,6 +26,8 @@ module SU_MCP
           UI.start_timer(0) { SKETCHUP_CONSOLE.show }
         end
       end
+
+      log_compatibility_note unless solid_tools_available?
     end
 
     def log(msg)
@@ -35,6 +37,27 @@ module SU_MCP
         puts "MCP: #{msg}"
       end
       STDOUT.flush
+    end
+
+    def sketchup_pro?
+      return Sketchup.is_pro? if Sketchup.respond_to?(:is_pro?)
+      true
+    end
+
+    def sketchup_edition
+      sketchup_pro? ? "pro" : "make"
+    end
+
+    def solid_tools_available?
+      sketchup_pro?
+    end
+
+    def log_compatibility_note
+      log "SketchUp Make detected: solid boolean workflows are unavailable. Use face, push/pull, transform, material, scene inspection, and screenshot workflows instead."
+    end
+
+    def solid_tools_unavailable_error(context)
+      "#{context} requires SketchUp Pro solid tools. SketchUp Make supports the core MCP surface but not boolean workflows."
     end
 
     def start
@@ -50,7 +73,7 @@ module SU_MCP
 
         @timer_id = UI.start_timer(0.05, true) { poll }
 
-        log "=== AA SketchUp MCP v0.1.17 ==="
+        log "=== AA SketchUp MCP v0.1.17 (SketchUp #{sketchup_edition.capitalize}) ==="
         log "Server started and listening on port #{@port}"
 
       rescue StandardError => e
@@ -745,6 +768,7 @@ module SU_MCP
     
     def boolean_operation(params)
       model = Sketchup.active_model
+      raise solid_tools_unavailable_error("Boolean operations") unless solid_tools_available?
       model.start_operation('MCP: Boolean Operation', true)
 
       operation_type = params["operation"]
@@ -794,6 +818,7 @@ module SU_MCP
     def create_mortise_tenon(params)
       log "Creating mortise and tenon joint with params: #{params.inspect}"
       model = Sketchup.active_model
+      raise solid_tools_unavailable_error("Mortise and tenon joints") unless solid_tools_available?
       
       # Get the mortise and tenon board IDs
       mortise_id = params["mortise_id"].to_s.gsub('"', '')
@@ -1072,6 +1097,7 @@ module SU_MCP
     def create_dovetail(params)
       log "Creating dovetail joint with params: #{params.inspect}"
       model = Sketchup.active_model
+      raise solid_tools_unavailable_error("Dovetail joints") unless solid_tools_available?
       
       # Get the tail and pin board IDs
       tail_id = params["tail_id"].to_s.gsub('"', '')
@@ -1249,6 +1275,7 @@ module SU_MCP
     def create_finger_joint(params)
       log "Creating finger joint with params: #{params.inspect}"
       model = Sketchup.active_model
+      raise solid_tools_unavailable_error("Finger joints") unless solid_tools_available?
       
       # Get the two board IDs
       board1_id = params["board1_id"].to_s.gsub('"', '')
@@ -1464,6 +1491,8 @@ module SU_MCP
       {
         success: true,
         result: {
+          sketchup_edition: sketchup_edition,
+          solid_tools_available: solid_tools_available?,
           entity_count: entities_info.length,
           model_title: model.title,
           units: model.options["UnitsOptions"]["LengthUnit"],
@@ -1528,4 +1557,4 @@ module SU_MCP
     
     file_loaded(__FILE__)
   end
-end 
+end

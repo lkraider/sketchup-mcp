@@ -180,7 +180,9 @@ mcp = FastMCP(
         "SketchUp uses inches as default units. "
         "Coordinate system: X=red (right), Y=green (into screen), Z=blue (up). "
         "Always wrap geometry changes in model.start_operation('name', true) / model.commit_operation. "
-        "Use get_scene_info to see what's in the model. Use get_screenshot to visually verify your work. "
+        "Use get_scene_info first; it reports what's in the model plus the current SketchUp edition and whether solid tools are available. "
+        "When a skill is marked `make_safe: false`, treat it as Pro-only and do not use it in SketchUp Make. "
+        "Use get_screenshot to visually verify your work. "
         "Break complex models into steps, verifying each step before proceeding. "
         "Return entityID values from eval_ruby to reference created geometry in subsequent calls."
     ),
@@ -208,10 +210,9 @@ async def eval_ruby(
             "- Position (absolute): group.transformation = Geom::Transformation.new([x,y,z])\n"
             "- Rotate: Geom::Transformation.rotation(center_pt, axis_vector, angle_radians)\n"
             "- Material: face.material = 'Red' or Sketchup::Color.new(r,g,b)\n"
+            "- Runtime check: Sketchup.is_pro? (false in Make; solid tools are unavailable)\n"
             "- Find entity: model.find_entity_by_id(integer_id)\n"
-            "- Boolean subtract: solid_group.subtract(other_solid_group) — both must be manifold\n"
-            "- Boolean union: solid_group.union(other_solid_group)\n"
-            "- Check solid: group.manifold?\n"
+            "- Make-safe workflows: faces, push/pull, transforms, materials, inspection, screenshots\n"
             "- Units are inches. Convert: 10.mm, 2.5.cm, 1.m, 3.feet\n"
             "- Selection: model.selection.to_a\n"
             "- Delete: entity.erase!\n\n"
@@ -246,8 +247,9 @@ async def eval_ruby(
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 async def get_scene_info(ctx: Context) -> str:
     """Get complete information about all entities in the current SketchUp scene.
-    Returns entity IDs, types, names, positions, dimensions, materials, and whether
-    entities are solid. Call this to understand what's in the model before making changes."""
+    Returns entity IDs, types, names, positions, dimensions, materials, solid-status
+    notes, and a runtime capability note (SketchUp edition / solid-tools availability).
+    Call this to understand what's in the model before making changes."""
     try:
         def _blocking():
             return _send_tool_command("get_scene_info", {}, ctx.request_id)
@@ -325,7 +327,7 @@ def sketchup_api_reference() -> str:
 
 
 @mcp.resource("sketchup://scene", name="scene",
-              description="Live scene information — all entities with IDs, types, positions, dimensions, materials",
+              description="Live scene information — all entities with IDs, types, positions, dimensions, materials, and runtime capability notes",
               mime_type="application/json")
 async def sketchup_scene() -> str:
     """Fetch live scene info from SketchUp."""
@@ -354,7 +356,7 @@ def _parse_skill_headers(text: str) -> dict:
     import re
     headers = {}
     for line in text.splitlines():
-        m = re.match(r"^#\s+(SKILL|LEVEL|DEPENDS|PARAMS|DESCRIPTION):\s*(.*)", line)
+        m = re.match(r"^#\s+(SKILL|LEVEL|DEPENDS|PARAMS|DESCRIPTION|MAKE_SAFE):\s*(.*)", line)
         if m:
             key = m.group(1).lower()
             val = m.group(2).strip()
@@ -364,6 +366,8 @@ def _parse_skill_headers(text: str) -> dict:
                 headers[key] = [p.strip() for p in val.split(",") if p.strip()]
             elif key == "description":
                 headers[key] = headers.get(key, "") + val
+            elif key == "make_safe":
+                headers[key] = val.lower() not in {"false", "0", "no", "off"}
             else:
                 headers[key] = val
         elif line.startswith("#") and "description" in headers and not re.match(r"^#\s+\w+:", line):
@@ -373,6 +377,7 @@ def _parse_skill_headers(text: str) -> dict:
                 headers["description"] += " " + extra
         elif not line.startswith("#"):
             break
+    headers.setdefault("make_safe", True)
     return headers
 
 
@@ -394,6 +399,7 @@ def _build_skill_index() -> Dict[str, dict]:
             "depends": headers.get("depends", []),
             "params": headers.get("params", []),
             "description": headers.get("description", ""),
+            "make_safe": headers.get("make_safe", True),
             "path": str(rel),
             "file": str(rb_file),
         }
@@ -419,7 +425,7 @@ def _resolve_deps(skill_name: str, index: Dict[str, dict]) -> List[str]:
 
 
 @mcp.resource("skills://list", name="skills_list",
-              description="List available SketchUp modeling skills with metadata (dependencies, params, level)",
+              description="List available SketchUp modeling skills with metadata (dependencies, params, level, make_safe)",
               mime_type="application/json")
 def skills_list() -> str:
     """List all available skill files with parsed metadata."""
@@ -436,6 +442,7 @@ def skills_list() -> str:
             "depends": info["depends"],
             "params": info["params"],
             "description": info["description"],
+            "make_safe": info["make_safe"],
             "path": info["path"],
         })
     return json.dumps({"skills": skills})
@@ -468,7 +475,7 @@ def skill_detail(skill_path: str) -> str:
 
 
 @mcp.resource("skills://resolve/{skill_name}", name="skill_resolve",
-              description="Resolve a skill and all its transitive dependencies — returns code in load order",
+              description="Resolve a skill and all its transitive dependencies — returns code in load order with make_safe metadata",
               mime_type="application/json")
 def skill_resolve(skill_name: str) -> str:
     """Resolve a skill's dependency tree and return all code in topological order."""
@@ -490,6 +497,7 @@ def skill_resolve(skill_name: str) -> str:
             "level": info["level"],
             "params": info["params"],
             "description": info["description"],
+            "make_safe": info["make_safe"],
             "code": code,
         })
 
@@ -558,19 +566,20 @@ def build_in_style(
         "## Workflow\n"
         "1. Read the style definition from `styles://{style_id}` resource for proportions, "
         "joinery, materials, and dimensions appropriate to this style.\n"
-        "2. Call get_scene_info to see what's already in the model.\n"
-        "3. Plan the piece — list the major components, joinery, and proportions "
-        f"appropriate for the **{style}** style.\n"
-        "4. Build each component step-by-step using eval_ruby. After each major step, "
+        "2. Call get_scene_info to see what's already in the model and whether the runtime reports SketchUp Make or Pro.\n"
+        "3. If `get_scene_info` reports `sketchup_edition: make`, only use skills with `make_safe: true` and avoid solid booleans or Pro-only joinery helpers.\n"
+        "4. Plan the piece — list the major components, joinery, and proportions "
+        f"appropriate for the **{style}** style and the detected runtime.\n"
+        "5. Build each component step-by-step using eval_ruby. After each major step, "
         "call get_screenshot to visually verify before continuing.\n"
-        "5. Apply materials and colors consistent with the style.\n"
-        "6. Do a final get_screenshot and describe the finished result.\n\n"
+        "6. Apply materials and colors consistent with the style.\n"
+        "7. Do a final get_screenshot and describe the finished result.\n\n"
         "## Rules\n"
         "- Use inches for all dimensions (SketchUp default).\n"
         "- Wrap every geometry change in start_operation/commit_operation.\n"
         "- Return entityIDs so you can reference parts later.\n"
         "- Keep groups/components named descriptively.\n"
-        "- Check manifold? before any boolean operations.\n"
+        "- Treat solid booleans as Pro-only; do not use them in SketchUp Make.\n"
     )
 
 

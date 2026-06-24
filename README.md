@@ -18,8 +18,15 @@ The MCP server translates tool calls into commands sent over a persistent TCP so
 
 ### Prerequisites
 
-- [SketchUp](https://www.sketchup.com/) 2021 or later
+- [SketchUp](https://www.sketchup.com/) 2017 Make or later for the core MCP surface
+- SketchUp Pro if you want solid boolean workflows or the Pro-only joint helpers
 - Python 3.10+ with [uv](https://docs.astral.sh/uv/) (`brew install uv`)
+
+### Compatibility
+
+The core tools (`eval_ruby`, `get_scene_info`, `get_screenshot`, `get_selection`) are designed to work in SketchUp 2017 Make.
+`get_scene_info` reports the detected SketchUp edition and whether solid tools are available.
+Solid booleans are Pro-only, and the AI-facing prompts and API reference avoid promoting them for Make workflows.
 
 ### 1. Install the SketchUp extension
 
@@ -69,7 +76,7 @@ For local development, use:
 | Tool | Description |
 |------|-------------|
 | `eval_ruby` | Execute Ruby code in SketchUp. Primary tool for all modeling -- creating geometry, transforms, materials, booleans, etc. Includes an inline API cheat sheet. |
-| `get_scene_info` | Get all entities in the scene with IDs, types, positions, dimensions, materials, and solid status. |
+| `get_scene_info` | Get all entities in the scene with IDs, types, positions, dimensions, materials, solid status, and a capability note. |
 | `get_screenshot` | Capture the current viewport as a PNG image. |
 | `get_selection` | Get currently selected entities with IDs and types. |
 
@@ -82,8 +89,8 @@ MCP resources provide context to the AI without using tool calls:
 | Resource | Description |
 |----------|-------------|
 | `sketchup://api-reference` | SketchUp Ruby API quick reference |
-| `sketchup://scene` | Live scene data (entities, positions, materials) |
-| `skills://list` | Available modeling skills with metadata |
+| `sketchup://scene` | Live scene data (entities, positions, materials, edition/capabilities) |
+| `skills://list` | Available modeling skills with metadata, including `make_safe` |
 | `skills://{path}` | Ruby code for a specific skill |
 | `skills://resolve/{name}` | Skill + all dependencies in load order |
 | `styles://list` | Available furniture style definitions |
@@ -93,11 +100,12 @@ MCP resources provide context to the AI without using tool calls:
 
 Skills are reusable Ruby code recipes organized by complexity:
 
-- **Primitives**: `box`, `cylinder`, `rounded_edge`, `material_application`
-- **Joints**: `mortise_tenon`, `dovetail`, `finger_joint`
-- **Assemblies**: `leg_assembly`, `frame_and_panel`
+- **Make-safe primitives**: `box`, `cylinder`, `rounded_edge`, `material_application`
+- **Make-safe assemblies**: `leg_assembly`, `frame_and_panel`
+- **Pro-only joint helpers**: `mortise_tenon`, `dovetail`, `finger_joint` (marked `make_safe: false`)
 
 Skills declare dependencies (e.g., `mortise_tenon` depends on `box`). Use `skills://resolve/{name}` to get a skill with all its transitive dependencies resolved in the correct load order.
+The `skills://list` resource exposes a `make_safe` flag so Make users can ignore Pro-only helpers.
 
 ## Prompts
 
