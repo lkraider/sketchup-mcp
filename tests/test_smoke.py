@@ -38,6 +38,9 @@ class TestServerBootstrap:
         assert "Sketchup.is_pro?" in API_REFERENCE
         assert "find_entity_by_id" in API_REFERENCE
         assert "selection.to_a" in API_REFERENCE
+        assert "active_entities" in API_REFERENCE
+        assert "model.axes" in API_REFERENCE
+        assert "disable_ui" in API_REFERENCE
         assert "write_image" in API_REFERENCE
         assert "model.start_operation" in API_REFERENCE
         assert "manifold?" not in API_REFERENCE
@@ -45,8 +48,12 @@ class TestServerBootstrap:
     def test_workflow_guide_loaded(self):
         assert len(WORKFLOW_GUIDE) > 1000
         assert "SketchUp 2017 Make Rules" in WORKFLOW_GUIDE
+        assert "Editing Context" in WORKFLOW_GUIDE
+        assert "Axes And Transforms" in WORKFLOW_GUIDE
         assert "execute_code" in WORKFLOW_GUIDE
         assert "params" in WORKFLOW_GUIDE
+        assert "group.to_component" in WORKFLOW_GUIDE
+        assert "16000" in WORKFLOW_GUIDE
         assert sketchup_workflow_guide() == WORKFLOW_GUIDE
 
     def test_package_data_includes_bundled_docs(self):

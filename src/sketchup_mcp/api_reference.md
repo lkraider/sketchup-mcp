@@ -12,10 +12,13 @@ Solid Tools (`subtract`, `union`, `intersect`, `trim`, `split`) are Pro-only and
 ## Model & Entities
 - `model = Sketchup.active_model`
 - `entities = model.active_entities`
+- `model.entities` — top-level model entities collection
+- `model.active_entities` — current edit-context entities collection
 - `model.find_entity_by_id(id_or_guid)` — find entity by entityID or GUID; arrays are allowed
 - `model.selection` — current selection (Array-like); use `selection.to_a` before mutating it while iterating
 - `model.definitions` — component definitions collection
 - `model.active_path` — current editing context (nil if at top level)
+- `model.axes` — current model drawing axes; `model.axes.transformation` rebases points to that coordinate system
 
 ## Operations (always wrap geometry changes)
 ```ruby
@@ -23,7 +26,7 @@ model.start_operation('Name', true)
 # ... geometry changes ...
 model.commit_operation
 ```
-Use `model.abort_operation` in rescue blocks.
+Use `model.abort_operation` in rescue blocks. The `disable_ui` flag is recommended as `true`; the other flags exist for advanced observer workflows.
 
 ## Groups & Components
 - `group = entities.add_group` — create empty group
@@ -104,6 +107,7 @@ SketchUp uses **inches** internally. Convert with:
 - `camera.eye` — camera position (Point3d)
 - `camera.target` — look-at point (Point3d)
 - `view.write_image(filename_or_hash, width, height, antialias, compression)` — export the active view image
+- `view.write_image` width and height are capped at 16000 pixels
 
 ## Layers/Tags
 - `model.layers` — layers collection
